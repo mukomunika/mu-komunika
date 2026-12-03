@@ -1,0 +1,323 @@
+/* Mode cloud (Supabase). Aktif otomatis bila config.js berisi supabaseUrl & supabaseAnonKey.
+   Data aplikasi tetap objek DB yang sama; lapisan ini memuat, menyimpan perubahan (diff), dan menerima update realtime. */
+'use strict';
+(() => {
+  const C = window.MU_CONFIG || {};
+  const Cloud = (App.cloud = { on: !!(C.supabaseUrl && C.supabaseAnonKey), sb: null, uid: null, loadedFrom: null, status: 'idle' });
+  if (!Cloud.on) return;
+  const DOMAIN = C.emailDomain || 'mu-komunika.app';
+  const LOAD_DAYS = C.loadDays || 62;
+  const SEP = '\u0001';
+  const isoDay = (d) => new Date(d + 'T12:00:00').toISOString();
+
+  /* ---------- peta koleksi ---------- */
+  const A = (o) => ({ kind: 'array', ...o });
+  const SPEC = {
+    outlets: A({}), kanal: A({ clean: (k) => (k.api ? { ...k, api: { ...k.api, pin: '', password: '' } } : k) }), produkSP: A({}),
+    barang: A({ clean: (b) => { const { stok, ...r } = b; return r; } }), pelanggan: A({}),
+    users: A({ readOnly: true, user: (x) => x.id }),
+    transaksi: A({ outlet: (x) => x.outletId, user: (x) => x.kasirId, waktu: (x) => x.waktu }),
+    pengeluaran: A({ outlet: (x) => x.outletId, user: (x) => x.kasirId, waktu: (x) => x.waktu }),
+    mutasiSaldo: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
+    shifts: A({ outlet: (x) => x.outletId, user: (x) => x.kasirId, waktu: (x) => x.buka }),
+    mutasiStok: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
+    absensi: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => isoDay(x.tanggal) }),
+    kasbon: A({ user: (x) => x.userId, waktu: (x) => isoDay(x.tanggal) }),
+    bonus: A({ user: (x) => x.userId, waktu: (x) => isoDay(x.tanggal) }),
+    gajiBayar: A({ user: (x) => x.userId, waktu: (x) => x.waktu }),
+    log: A({ user: (x) => x.userId, waktu: (x) => x.t }),
+    beban: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
+    pembelian: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
+    supplier: A({}),
+    serviceTiket: A({ outlet: (x) => x.outletId, user: (x) => x.oleh, waktu: (x) => x.waktu }),
+    tarif: { kind: 'single' },
+    settings: { kind: 'single', clean: (s) => ({ ...s, apiKey: '' }) },
+    counter: { kind: 'own' }, aiChats: { kind: 'own' }, prefs: { kind: 'own' },
+  };
+  const RANGED = ['transaksi', 'pengeluaran', 'mutasiSaldo', 'shifts', 'mutasiStok', 'absensi', 'log', 'kasbon', 'bonus', 'gajiBayar', 'beban', 'pembelian'];
+
+  /* JSON stabil (urutan kunci) agar cocok dengan jsonb dari server */
+  const stable = (v) => {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map((x) => (x === undefined ? 'null' : stable(x))).join(',') + ']';
+    return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  };
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  const sigOf = (r) => stable(r.data) + SEP + (r.outlet_id || '') + SEP + (r.user_id || '');
+  const keyOf = (c, id) => c + SEP + id;
+  const snap = new Map();
+
+  function rowsNow() {
+    const out = new Map();
+    const me = Cloud.uid;
+    for (const [c, s] of Object.entries(SPEC)) {
+      if (s.kind === 'array') {
+        (DB[c] || []).forEach((x) => {
+          if (!x || !x.id) return;
+          const data = plain(s.clean ? s.clean(x) : x);
+          const r = { collection: c, id: String(x.id), outlet_id: s.outlet ? s.outlet(x) || null : null, user_id: s.user ? s.user(x) || null : null, waktu: s.waktu ? s.waktu(x) || null : null, data };
+          r.sig = sigOf(r); r.readOnly = !!s.readOnly;
+          out.set(keyOf(c, r.id), r);
+        });
+      } else if (s.kind === 'single') {
+        if (!DB[c]) continue;
+        const r = { collection: c, id: 'main', outlet_id: null, user_id: null, waktu: null, data: plain(s.clean ? s.clean(DB[c]) : DB[c]) };
+        r.sig = sigOf(r); out.set(keyOf(c, 'main'), r);
+      } else if (s.kind === 'own' && me) {
+        const data = c === 'counter' ? DB.counter || {} : c === 'aiChats' ? { messages: (DB.aiChats || {})[me] || [] } : { theme: (DB.users.find((u) => u.id === me) || {}).theme || 'sage' };
+        const r = { collection: c === 'aiChats' ? 'ai_chats' : c, id: me, outlet_id: null, user_id: me, waktu: null, data: plain(data) };
+        r.sig = sigOf(r); out.set(keyOf(r.collection, me), r);
+      }
+    }
+    return out;
+  }
+
+  function blankDB() {
+    const t = App.seed(false);
+    return { version: 1, outlets: [], users: [], kanal: [], tarif: t.tarif, produkSP: [], barang: [], transaksi: [], pengeluaran: [], mutasiSaldo: [], shifts: [], mutasiStok: [],
+      absensi: [], kasbon: [], bonus: [], gajiBayar: [], pelanggan: [], beban: [], supplier: [], pembelian: [], serviceTiket: [], aiChats: {}, log: [], counter: {}, settings: { ...t.settings, demo: false } };
+  }
+
+  /* masukkan satu baris server ke DB */
+  function applyRow(r, fromServer) {
+    const c = r.collection === 'ai_chats' ? 'aiChats' : r.collection;
+    const s = SPEC[c];
+    if (!s) return;
+    const d = r.data;
+    if (s.kind === 'array') {
+      const arr = DB[c] || (DB[c] = []);
+      const i = arr.findIndex((x) => x.id === r.id);
+      if (c === 'barang') d.stok = i >= 0 ? arr[i].stok : d.stok || {};
+      if (c === 'kanal' && d.api && i >= 0 && arr[i].api) { d.api.pin = arr[i].api.pin || ''; d.api.password = arr[i].api.password || ''; }
+      if (i >= 0) arr[i] = d; else arr.push(d);
+    } else if (s.kind === 'single') DB[c] = c === 'settings' ? { ...DB.settings, ...d, apiKey: '' } : d;
+    else if (c === 'counter') DB.counter = d;
+    else if (c === 'aiChats') DB.aiChats[r.id] = d.messages || [];
+    else if (c === 'prefs') Cloud.prefs = d;
+    if (fromServer) snap.set(keyOf(r.collection, r.id), sigOf({ data: s.clean ? plain(s.clean(c === 'aiChats' ? d : d)) : d, outlet_id: r.outlet_id, user_id: r.user_id }));
+  }
+  function removeLocal(c0, id) {
+    const c = c0 === 'ai_chats' ? 'aiChats' : c0;
+    if (SPEC[c] && SPEC[c].kind === 'array' && DB[c]) DB[c] = DB[c].filter((x) => x.id !== id);
+    snap.delete(keyOf(c0, id));
+  }
+
+  async function fetchAll(build) {
+    const all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await build().range(from, from + 999);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < 1000) break;
+    }
+    return all;
+  }
+  const COLS = 'collection,id,outlet_id,user_id,waktu,data';
+
+  /* ---------- muat awal ---------- */
+  Cloud.load = async () => {
+    DB = blankDB();
+    snap.clear();
+    const fromDay = addDays(dstr(), -LOAD_DAYS);
+    const fromIso = new Date(dayStart(fromDay)).toISOString();
+    const nonRanged = Object.keys(SPEC).filter((c) => !RANGED.includes(c)).map((c) => (c === 'aiChats' ? 'ai_chats' : c));
+    const [a, b, c] = await Promise.all([
+      fetchAll(() => Cloud.sb.from('records').select(COLS).in('collection', nonRanged).order('id')),
+      fetchAll(() => Cloud.sb.from('records').select(COLS).in('collection', RANGED).gte('waktu', fromIso).order('waktu').order('id')),
+      fetchAll(() => Cloud.sb.from('records').select(COLS).eq('collection', 'shifts').eq('data->>status', 'open').order('id')),
+    ]);
+    [...a, ...b, ...c].forEach((r) => applyRow(r, true));
+    const { data: st, error } = await Cloud.sb.rpc('stok_summary');
+    if (error) throw error;
+    DB.barang.forEach((x) => (x.stok = {}));
+    (st || []).forEach((s) => { const x = DB.barang.find((y) => y.id === s.barang_id); if (x) x.stok[s.outlet_id] = Number(s.qty); });
+    const me = DB.users.find((u) => u.id === Cloud.uid);
+    if (me && Cloud.prefs) me.theme = Cloud.prefs.theme || me.theme;
+    Cloud.loadedFrom = fromDay;
+    /* perubahan yang belum terkirim dari sesi sebelumnya */
+    const pend = JSON.parse(App.ls.get('mu_pending_' + Cloud.uid) || '[]');
+    pend.forEach((r) => applyRow(r, false));
+    if (pend.length) Cloud.queue();
+  };
+
+  /* laporan meminta rentang lebih lama dari yang dimuat */
+  Cloud.ensureRange = async (d1) => {
+    if (!Cloud.loadedFrom || d1 >= Cloud.loadedFrom) return false;
+    const rows = await fetchAll(() => Cloud.sb.from('records').select(COLS).in('collection', RANGED)
+      .gte('waktu', new Date(dayStart(d1)).toISOString()).lt('waktu', new Date(dayStart(Cloud.loadedFrom)).toISOString()).order('waktu').order('id'));
+    rows.forEach((r) => { if (!snap.has(keyOf(r.collection, r.id))) applyRow(r, true); });
+    Cloud.loadedFrom = d1;
+    return true;
+  };
+
+  /* ---------- simpan (diff) ---------- */
+  let timer = null, syncing = false, again = false, warned = false;
+  Cloud.queue = () => { clearTimeout(timer); setStatus('saving'); timer = setTimeout(sync, 400); };
+  const strip = (r) => ({ collection: r.collection, id: r.id, outlet_id: r.outlet_id, user_id: r.user_id, waktu: r.waktu, data: r.data });
+  const isRls = (e) => e && (e.code === '42501' || /row-level security/i.test(e.message || ''));
+
+  async function writeRows(rows, insert) {
+    for (let i = 0; i < rows.length; i += 400) {
+      const chunk = rows.slice(i, i + 400);
+      const q = Cloud.sb.from('records');
+      const { error } = insert ? await q.insert(chunk.map(strip)) : await q.upsert(chunk.map(strip));
+      if (!error || (insert && error.code === '23505' && chunk.length === 1)) { chunk.forEach((r) => snap.set(keyOf(r.collection, r.id), r.sig)); continue; }
+      if (chunk.length > 1 && (isRls(error) || error.code === '23505')) { for (const r of chunk) await writeRows([r], insert); continue; }
+      if (isRls(error)) { snap.set(keyOf(chunk[0].collection, chunk[0].id), chunk[0].sig); if (!warned) { warned = true; toast('Sebagian perubahan ditolak karena hak akses.', 'bad'); } continue; }
+      throw error;
+    }
+  }
+
+  async function sync() {
+    if (syncing) { again = true; return; }
+    syncing = true;
+    let now;
+    try {
+      now = rowsNow();
+      const ins = [], ups = [], dels = [];
+      for (const [k, r] of now) { if (r.readOnly) continue; const old = snap.get(k); if (old === r.sig) continue; (old === undefined ? ins : ups).push(r); }
+      for (const k of snap.keys()) if (!now.has(k)) { const [c, id] = k.split(SEP); const s = SPEC[c === 'ai_chats' ? 'aiChats' : c]; if (s && !s.readOnly && s.kind === 'array') dels.push([c, id]); }
+      if (ins.length) await writeRows(ins, true);
+      if (ups.length) await writeRows(ups, false);
+      for (const [c, id] of dels) { const { error } = await Cloud.sb.from('records').delete().eq('collection', c).eq('id', id); if (error && !isRls(error)) throw error; snap.delete(keyOf(c, id)); }
+      App.ls.del('mu_pending_' + Cloud.uid);
+      setStatus('ok');
+    } catch (e) {
+      console.warn('sync gagal', e);
+      try { const pend = [...(now || new Map()).values()].filter((r) => !r.readOnly && snap.get(keyOf(r.collection, r.id)) !== r.sig).map(strip); App.ls.set('mu_pending_' + Cloud.uid, JSON.stringify(pend)); } catch (x) {}
+      setStatus('offline');
+      setTimeout(sync, 15000);
+    } finally {
+      syncing = false;
+      if (again) { again = false; sync(); }
+    }
+  }
+  window.addEventListener('online', () => Cloud.queue());
+  window.addEventListener('beforeunload', (e) => { if (Cloud.status !== 'ok' && Cloud.status !== 'idle') { e.preventDefault(); e.returnValue = ''; } });
+
+  function setStatus(s) {
+    Cloud.status = s;
+    const el = $('#sync-dot');
+    if (!el) return;
+    const m = { ok: ['good', '● Tersinkron'], saving: ['warn', '● Menyimpan…'], offline: ['bad', '● Offline — dikirim ulang otomatis'], idle: ['', '● Cloud'] }[s];
+    el.className = 'badge ' + m[0]; el.textContent = m[1];
+  }
+  Cloud.setStatus = setStatus;
+
+  /* ---------- realtime ---------- */
+  let refreshT = null;
+  const AUTO = ['dashboard', 'laporan', 'kas', 'absensi', 'gaji', 'stok', 'pelanggan'];
+  const scheduleRefresh = () => {
+    clearTimeout(refreshT);
+    refreshT = setTimeout(() => {
+      const route = App.route();
+      const busy = $('.modal-bg') || ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName);
+      if (!busy && AUTO.includes(route)) App.render();
+    }, 800);
+  };
+  function subscribe() {
+    Cloud.sb.channel('mu-records').on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, (p) => {
+      if (p.eventType === 'DELETE') { if (p.old && p.old.collection) removeLocal(p.old.collection, p.old.id); scheduleRefresh(); return; }
+      const r = p.new;
+      if (!r || !r.collection) return;
+      const s = SPEC[r.collection === 'ai_chats' ? 'aiChats' : r.collection];
+      if (!s) return;
+      const sig = sigOf({ data: s.clean ? plain(s.clean(r.data)) : r.data, outlet_id: r.outlet_id, user_id: r.user_id });
+      if (snap.get(keyOf(r.collection, r.id)) === sig) return;
+      if (r.collection === 'mutasiStok' && !DB.mutasiStok.some((x) => x.id === r.id)) {
+        const b = DB.barang.find((x) => x.id === r.data.barangId);
+        if (b) b.stok[r.outlet_id] = (b.stok[r.outlet_id] || 0) + Number(r.data.qty || 0);
+      }
+      if (r.collection === 'users' && r.id === Cloud.uid) r.data.theme = (DB.users.find((u) => u.id === r.id) || {}).theme;
+      applyRow(r, true);
+      scheduleRefresh();
+    }).subscribe();
+  }
+
+  /* ---------- auth ---------- */
+  const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Gagal memuat ' + src)); document.head.appendChild(s); });
+  Cloud.email = (username) => `${String(username).trim().toLowerCase()}@${DOMAIN}`;
+  Cloud.init = async () => {
+    await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+    Cloud.sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+    const { data } = await Cloud.sb.auth.getSession();
+    Cloud.uid = data.session ? data.session.user.id : null;
+    return !!data.session;
+  };
+  Cloud.signIn = async (username, pin) => {
+    const { data, error } = await Cloud.sb.auth.signInWithPassword({ email: Cloud.email(username), password: pin });
+    if (error) throw new Error(/invalid/i.test(error.message) ? 'Username atau PIN salah' : /banned/i.test(error.message) ? 'Akun dinonaktifkan' : error.message);
+    Cloud.uid = data.user.id;
+  };
+  Cloud.signOut = async () => { await Cloud.sb.auth.signOut(); Cloud.uid = null; App.ss.clear(); };
+  /* return: 'ok' | 'bootstrap' | 'noprofile' */
+  Cloud.boot = async () => {
+    await Cloud.load();
+    if (!DB.users.find((u) => u.id === Cloud.uid && u.aktif !== false)) {
+      const { data } = await Cloud.sb.rpc('needs_bootstrap');
+      return data ? 'bootstrap' : 'noprofile';
+    }
+    App.ss.set('mu_uid', Cloud.uid);
+    subscribe();
+    setStatus('ok');
+    return 'ok';
+  };
+  /* owner pertama: buat profil + data master awal (outlet, kanal, tarif, produk, barang) */
+  Cloud.bootstrap = async (nama) => {
+    const { data: u } = await Cloud.sb.auth.getUser();
+    const username = (u.user.email || 'owner@').split('@')[0];
+    const t = App.seed(false);
+    const { error } = await Cloud.sb.rpc('bootstrap_owner', { p_profile: { nama, username, jabatan: 'Owner', outletId: t.outlets[0].id, gajiHarian: 0, makanHarian: 0, hp: '' } });
+    if (error) throw error;
+    await Cloud.load();
+    DB.outlets = t.outlets; DB.kanal = t.kanal; DB.tarif = t.tarif; DB.produkSP = t.produkSP;
+    DB.barang = t.barang.map((b) => ({ ...b, stok: {} }));
+    DB.settings = { ...t.settings, demo: false, apiKey: '', aiCloud: false };
+    App.ss.set('mu_uid', Cloud.uid);
+    await sync();
+    subscribe();
+  };
+
+  /* ---------- fungsi server ---------- */
+  async function invoke(name, body) {
+    const { data, error } = await Cloud.sb.functions.invoke(name, { body });
+    if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (x) {} throw new Error(msg); }
+    if (data && data.error) throw new Error(data.error);
+    return data;
+  }
+  Cloud.saveUser = async (profile, pin) => {
+    const { profile: p } = await invoke('admin-users', { profile, pin });
+    const i = DB.users.findIndex((x) => x.id === p.id);
+    const keep = i >= 0 ? { theme: DB.users[i].theme } : { theme: 'sage' };
+    const row = { collection: 'users', id: p.id, outlet_id: null, user_id: p.id, data: p };
+    applyRow(row, true);
+    Object.assign(DB.users.find((x) => x.id === p.id), keep);
+    return p;
+  };
+  Cloud.changePin = async (oldPin, newPin) => {
+    const me = App.user();
+    const { error: e1 } = await Cloud.sb.auth.signInWithPassword({ email: Cloud.email(me.username), password: oldPin });
+    if (e1) throw new Error('PIN lama salah');
+    const { error } = await Cloud.sb.auth.updateUser({ password: newPin });
+    if (error) throw error;
+  };
+  Cloud.setServerSecret = async (id, data) => { const { error } = await Cloud.sb.rpc('set_server_secret', { p_id: id, p_data: data }); if (error) throw error; };
+  Cloud.serverSecretStatus = async () => { const { data } = await Cloud.sb.rpc('server_secret_status'); return Object.fromEntries((data || []).map((r) => [r.id, r.keys || []])); };
+  Cloud.h2h = (args) => invoke('h2h-proxy', args);
+  Cloud.ai = (body) => invoke('ai-chat', body);
+  Cloud.importMaster = async (backup) => {
+    ['outlets', 'kanal', 'produkSP', 'pelanggan'].forEach((k) => { if (Array.isArray(backup[k])) backup[k].forEach((x) => { const i = DB[k].findIndex((y) => y.id === x.id); const v = k === 'kanal' && x.api ? { ...x, api: { ...x.api, pin: '', password: '' } } : x; if (i >= 0) DB[k][i] = v; else DB[k].push(v); }); });
+    if (backup.tarif) DB.tarif = backup.tarif;
+    let n = 0;
+    (backup.barang || []).forEach((b) => {
+      const i = DB.barang.findIndex((y) => y.id === b.id);
+      const cur = i >= 0 ? DB.barang[i].stok || {} : {};
+      const nb = { ...b, stok: { ...cur } };
+      if (i >= 0) DB.barang[i] = nb; else DB.barang.push(nb);
+      Object.entries(b.stok || {}).forEach(([o, q]) => { const d = (q || 0) - (cur[o] || 0); if (d) { nb.stok[o] = q; DB.mutasiStok.push({ id: uid(), barangId: b.id, outletId: o, qty: d, sumber: 'impor stok', waktu: new Date().toISOString(), userId: Cloud.uid }); n++; } });
+    });
+    App.log('impor data master', `${(backup.barang || []).length} barang, ${(backup.pelanggan || []).length} pelanggan`);
+    await sync();
+    return n;
+  };
+})();
