@@ -65,7 +65,7 @@
       const outs = App.outletsOf(outlet);
       const katF = KATEGORI.find((k) => s.includes(k.nama.toLowerCase()) || s.includes(k.id));
       if (katF && !/restock|habis/.test(s)) return `Stok ${katF.nama}:\n` + DB.barang.filter((b) => b.kat === katF.id).map((b) => `• ${b.nama}: ${outs.map((o) => `${o.nama.replace('MU Komunika ', '')} ${b.stok[o.id] || 0}`).join(', ')} — jual ${rp(b.hargaJual)}`).join('\n');
-      const low = []; DB.barang.forEach((b) => outs.forEach((o) => { if ((b.stok[o.id] || 0) <= b.min) low.push(`• ${b.nama} (${o.nama.replace('MU Komunika ', '')}): sisa ${b.stok[o.id] || 0}, min ${b.min}`); }));
+      const low = []; DB.barang.forEach((b) => outs.forEach((o) => { if (App.diOutlet(b, o.id) && (b.stok[o.id] || 0) <= b.min) low.push(`• ${b.nama} (${o.nama.replace('MU Komunika ', '')}): sisa ${b.stok[o.id] || 0}, min ${b.min}`); }));
       return low.length ? `Perlu restock (${low.length}):\n${low.slice(0, 40).join('\n')}` : 'Semua stok di atas batas minimum.';
     }
     if (/saldo/.test(s)) {

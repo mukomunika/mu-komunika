@@ -333,6 +333,11 @@ App.stokJual = (b, o) => {
   const ind = App.indukKeteng(b);
   return ind ? Math.max(0, st) + Math.max(0, (ind.stok || {})[o] || 0) * (b.isi || 20) : st;
 };
+/* katalog per toko: b.outlets = daftar toko yang menjual barang ini (dari data stok masing-masing toko).
+   Barang tanpa b.outlets tampil di semua toko. Barang yang masih punya stok di toko itu selalu tampil. */
+App.diOutlet = (b, o) => !o || o === 'all' || !Array.isArray(b.outlets) || b.outlets.includes(o) || ((b.stok || {})[o] || 0) !== 0;
+App.diOutlets = (b, outs) => outs.some((x) => App.diOutlet(b, x.id || x));
+App.masukOutlet = (b, o) => { if (o && o !== 'all' && Array.isArray(b.outlets) && !b.outlets.includes(o)) b.outlets.push(o); };
 /* buka bungkus otomatis bila stok keteng kurang: stok bungkus berkurang, stok batang bertambah */
 App.bukaBungkus = (b, o, butuh, ref) => {
   const ind = App.indukKeteng(b);

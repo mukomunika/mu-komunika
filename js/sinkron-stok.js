@@ -52,6 +52,7 @@
     DB.barang.forEach((b) => {
       b.stok = b.stok || {};
       const cur = b.stok[outlet] || 0, t = target.get(b.id); const ha = App.hargaAktif(b, outlet); /* harga outlet saat ini, dipakai bila file tidak memberi harga */
+      if (t) App.masukOutlet(b, outlet);
       if (!t) { if (opt.nolkanSisanya && cur) { tambah(b, -cur, { sumber: 'penyesuaian stok (tidak ada di file)' }); rep.dinolkan++; } return; }
       if (cur) tambah(b, -cur, { sumber: 'penyesuaian stok (sinkron file)' });
       if (t.qty > 0) tambah(b, t.qty, { sumber: 'stok opname (sinkron file)', modal: t.beli ?? ha.modal ?? b.hargaBeli, jual: t.jual ?? ha.jual ?? b.hargaJual });
@@ -60,6 +61,45 @@
     rep.totalStok = sum(DB.barang, (b) => Math.max(0, b.stok[outlet] || 0));
     App.log('sinkron stok', `${App.outletName(outlet)}: ${target.size} barang, total ${rep.totalStok} pcs`);
     App.save();
+    return rep;
+  };
+
+  /* Katalog per toko: barang di file daftar barang/stok toko itu (dicocokkan seperti di atas) + barang yang masih
+     punya stok di toko itu → tampil di toko itu. Barang lain disembunyikan dari Kasir & Inventory toko itu.
+     items: [{ nama, barcode? }]. opt.uji: hanya laporan, tidak menyimpan. opt.angkaSama: nama mirip harus berangka sama
+     (12 / 16 / 20 batang dianggap barang berbeda; jangan dipakai untuk hasil OCR PDF). */
+  App.katalogOutlet = (outlet, items, opt = {}) => {
+    const minMirip = opt.minMirip || 0.86;
+    const idx = DB.barang.map((b) => ({ b, n: norm(b.nama), bc: String(b.barcode || '').trim() }));
+    const byNama = new Map(idx.map((x) => [x.n, x.b]));
+    const byBc = new Map(idx.filter((x) => x.bc).map((x) => [x.bc, x.b]));
+    const ada = new Set();
+    const rep = { outlet, diFile: items.length, cocok: 0, cocokMirip: [], tidakDikenal: [] };
+    items.forEach((it) => {
+      const n = norm(it.nama);
+      let b = (it.barcode && byBc.get(String(it.barcode).trim())) || byNama.get(n) || null;
+      if (!b) {
+        let best = null, skor = 0;
+        const angka = (s) => s.replace(/\D/g, '');
+        idx.forEach((x) => { if (Math.abs(x.n.length - n.length) > 6) return; if (opt.angkaSama && angka(x.n) !== angka(n)) return; const s = mirip(n, x.n); if (s > skor) { skor = s; best = x.b; } });
+        if (best && skor >= minMirip) { b = best; rep.cocokMirip.push(`${it.nama} → ${best.nama}`); }
+      }
+      if (!b) { rep.tidakDikenal.push(it.nama); return; }
+      rep.cocok++; ada.add(b.id);
+    });
+    /* keteng ikut induknya (dan sebaliknya) */
+    DB.barang.forEach((b) => { if (b.induk && (ada.has(b.induk) || ada.has(b.id))) { ada.add(b.induk); ada.add(b.id); } });
+    let masuk = 0, keluar = 0;
+    const semua = DB.outlets.map((o) => o.id);
+    DB.barang.forEach((b) => {
+      const ya = ada.has(b.id) || ((b.stok || {})[outlet] || 0) !== 0;
+      if (ya) masuk++; else keluar++;
+      if (opt.uji) return;
+      const cur = Array.isArray(b.outlets) ? b.outlets : semua.slice();
+      b.outlets = ya ? (cur.includes(outlet) ? cur : [...cur, outlet]) : cur.filter((x) => x !== outlet);
+    });
+    Object.assign(rep, { tampil: masuk, disembunyikan: keluar });
+    if (!opt.uji) { App.log('katalog toko', `${App.outletName(outlet)}: ${masuk} barang tampil, ${keluar} disembunyikan`); App.save(); }
     return rep;
   };
 })();

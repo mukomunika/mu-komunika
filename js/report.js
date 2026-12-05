@@ -98,7 +98,7 @@
   const stokMenipisCard = (outlet) => {
     const outs = App.outletsOf(outlet);
     const body = outs.map((o) => {
-      const low = DB.barang.filter((b) => App.stokStatus(b, o.id) !== 'aman' && !(b.induk && App.stokJual(b, o.id) > 0));
+      const low = DB.barang.filter((b) => App.diOutlet(b, o.id) && App.stokStatus(b, o.id) !== 'aman' && !(b.induk && App.stokJual(b, o.id) > 0));
       const nH = low.filter((b) => App.stokStatus(b, o.id) === 'habis').length;
       const byK = groupBy(low, (b) => b.kat);
       return `<div class="low-out"><div class="row"><b>${esc(o.nama)}</b><span class="grow"></span><span class="badge st-habis">${nH} habis</span><span class="badge st-restock">${low.length - nH} menipis</span></div>
@@ -162,7 +162,7 @@
       const { saldo, shift } = App.saldoNow(o.id);
       if (!shift || shift.status !== 'open') alerts.push(['warn', `${o.nama}: kas belum dibuka hari ini.`]);
       App.kanalAktif().filter((k) => k.tipe === 'server').forEach((k) => { const v = saldo[k.id] || 0; if (v > 0 && v < 300000) alerts.push(['warn', `${o.nama}: saldo ${k.nama} tinggal ${rp(v)}.`]); });
-      const low = DB.barang.filter((b) => (b.stok[o.id] || 0) <= b.min).length;
+      const low = DB.barang.filter((b) => App.diOutlet(b, o.id) && (b.stok[o.id] || 0) <= b.min).length;
       if (low) alerts.push(['warn', `${o.nama}: ${low} barang perlu restock. <a href="#stok">Lihat</a>`]);
       const belum = DB.users.filter((x) => x.role !== 'owner' && x.aktif && x.outletId === o.id && !DB.absensi.some((a) => a.userId === x.id && a.tanggal === today));
       if (belum.length && new Date().getHours() >= 9) alerts.push(['warn', `${o.nama}: belum absen — ${belum.map((x) => esc(x.nama)).join(', ')}.`]);

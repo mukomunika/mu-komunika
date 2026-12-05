@@ -136,7 +136,7 @@
     $('#k-q', el).onkeydown = (e) => {
       if (e.key !== 'Enter') return;
       const q = K.q.trim().toLowerCase(); if (!q) return;
-      const b = DB.barang.find((x) => x.barcode && String(x.barcode).toLowerCase() === q) || (listOf(outlet).length === 1 ? listOf(outlet)[0] : null);
+      const b = DB.barang.find((x) => x.barcode && String(x.barcode).toLowerCase() === q && App.diOutlet(x, outlet)) || (listOf(outlet).length === 1 ? listOf(outlet)[0] : null);
       if (b) { addBarang(b, outlet); K.q = ''; e.target.value = ''; drawList(el, outlet); }
     };
     $$('[data-tab]', el).forEach((b) => (b.onclick = () => { K.tab = b.dataset.tab; $$('[data-tab]', el).forEach((x) => x.classList.toggle('on', x === b)); drawList(el, outlet); }));
@@ -146,7 +146,7 @@
   const qtyInK = (id) => sum(K.cart.filter((c) => c.barangId === id), (c) => c.qty);
   const listOf = (outlet) => {
     const q = K.q.trim().toLowerCase();
-    return DB.barang.filter((b) => !b.sparepart && !b.blank && App.inScope(b.kat, K.tab) && (!q || b.nama.toLowerCase().includes(q) || String(b.barcode || '').toLowerCase().includes(q))).sort((a, b) => a.nama.localeCompare(b.nama));
+    return DB.barang.filter((b) => !b.sparepart && !b.blank && App.diOutlet(b, outlet) && App.inScope(b.kat, K.tab) && (!q || b.nama.toLowerCase().includes(q) || String(b.barcode || '').toLowerCase().includes(q))).sort((a, b) => a.nama.localeCompare(b.nama));
   };
   function drawList(el, outlet) {
     const box = $('#k-list', el); if (!box) return;

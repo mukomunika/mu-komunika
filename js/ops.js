@@ -289,7 +289,7 @@
     const worst = (b) => { const ss = outs.map((o) => App.stokStatus(b, o.id)); return ss.includes('habis') ? 'habis' : ss.includes('restock') ? 'restock' : 'aman'; };
 
     if (invTab === 'barang') {
-      const all = DB.barang;
+      const all = DB.barang.filter((b) => App.diOutlets(b, outs));
       const list = all.filter((b) => (!invKat || b.kat === invKat) && (!invQ || b.nama.toLowerCase().includes(invQ.toLowerCase())) && (!invSt || worst(b) === invSt)).sort((x, y) => x.nama.localeCompare(y.nama));
       const nilai = sum(all, (b) => sum(outs, (o) => Math.max(0, b.stok[o.id] || 0) * App.hargaAktif(b, o.id).modal));
       const nRestock = all.filter((b) => worst(b) === 'restock').length, nHabis = all.filter((b) => worst(b) === 'habis').length;
@@ -333,7 +333,7 @@
 
     if (invTab === 'belanja') {
       const rows = [];
-      DB.barang.forEach((b) => { if (b.induk) return; outs.forEach((o) => { const st = b.stok[o.id] || 0; if (st <= b.min) { const q = Math.max(b.min * 2 - st, 1); const md = App.hargaAktif(b, o.id).modal; rows.push({ b, o, st, q, md, tot: q * md }); } }); });
+      DB.barang.forEach((b) => { if (b.induk) return; outs.forEach((o) => { if (!App.diOutlet(b, o.id)) return; const st = b.stok[o.id] || 0; if (st <= b.min) { const q = Math.max(b.min * 2 - st, 1); const md = App.hargaAktif(b, o.id).modal; rows.push({ b, o, st, q, md, tot: q * md }); } }); });
       box.innerHTML = `<div class="card"><div class="card-head"><h3>Barang yang perlu dibeli (stok ≤ minimum)</h3><div class="row"><button class="btn" id="b-csv">⬇️ Ekspor</button>${kelola ? '<a class="btn primary" href="#pembelian">🛍️ Buat pembelian</a>' : ''}</div></div>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Outlet</th><th>Barang</th><th>Kategori</th><th class="num">Stok</th><th>Status</th><th class="num">Saran beli</th><th class="num">Harga modal</th><th class="num">Subtotal</th></tr></thead><tbody>
         ${rows.map((r) => `<tr><td>${esc(shortOutlet(r.o))}</td><td>${esc(r.b.nama)}</td><td>${esc(katNama(r.b.kat))}</td><td class="num">${r.st}</td><td>${App.stokBadge(r.b, r.o.id)}</td><td class="num">${r.q}</td><td class="num">${fmtNum(r.md)}</td><td class="num">${fmtNum(r.tot)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Semua stok aman.</td></tr>'}
@@ -396,6 +396,7 @@
       <label class="f">Stok minimum (batas restock)<input id="b-min" type="number" value="${b.min}"></label>
       <label class="f">Harga modal<input id="b-beli" data-money value="${b.hargaBeli}"></label>
       <label class="f">Harga jual<input id="b-jual" data-money value="${b.hargaJual}"></label>
+      <div class="f" style="grid-column:1/-1">Dijual di toko<div class="row" style="flex-wrap:wrap;gap:14px;margin-top:4px">${App.outletsOf('all').map((o) => { const cur = App.outletId(); const on = isNew ? (!cur || cur === 'all' || cur === o.id) : App.diOutlet(b, o.id); return `<label class="row"><input type="checkbox" data-mo="${o.id}" ${on ? 'checked' : ''}> ${esc(o.nama)}</label>`; }).join('')}</div><span class="small muted">Barang hanya tampil di Kasir & Inventory toko yang dicentang.</span></div>
       ${isNew ? DB.outlets.map((o) => `<label class="f">Stok awal ${esc(o.nama)}<input type="number" data-o="${o.id}" value="0"></label>`).join('') : ''}
       <div id="x-rokok" style="grid-column:1/-1"></div></div>
       ${!isNew ? '<p class="small muted">Mengubah harga di sini berlaku untuk stok yang ada sekarang. Stok masuk berikutnya lewat Pembelian memakai harganya sendiri (FIFO).</p>' : ''}`, {
@@ -429,6 +430,9 @@
           const beli = num($('#b-beli', m).value), jual = num($('#b-jual', m).value);
           if (!isNew && (beli !== b.hargaBeli || jual !== b.hargaJual)) b.hargaT = new Date().toISOString();
           Object.assign(b, { nama, kat, sparepart: kat === 'service', min: +$('#b-min', m).value || 0, hargaBeli: beli, hargaJual: jual });
+          { const mo = $$('[data-mo]', m); const lain = isNew ? [] : Array.isArray(b.outlets) ? b.outlets.filter((x) => !mo.some((i) => i.dataset.mo === x)) : DB.outlets.filter((o) => !mo.some((i) => i.dataset.mo === o.id)).map((o) => o.id);
+            b.outlets = [...lain, ...mo.filter((i) => i.checked).map((i) => i.dataset.mo)];
+            if (isNew) $$('[data-o]', m).forEach((i) => { if (+i.value) App.masukOutlet(b, i.dataset.o); }); }
           if (kat === 'voucher') b.blank = !!($('#v-bl', m) && $('#v-bl', m).checked); else delete b.blank;
           if (kat === 'keteng') { const ind = $('#k-ind', m).value; if (ind) { b.induk = ind; b.isi = +$('#k-isi', m).value; } else { delete b.induk; delete b.isi; } }
           else { delete b.induk; delete b.isi; }
@@ -439,8 +443,8 @@
             if (rk.checked) {
               const isi = +$('#r-isi', m).value, hj = num($('#r-j', m).value);
               if (!hj) return toast('Isi harga jual per batang', 'bad');
-              if (ket) Object.assign(ket, { nama: 'Keteng ' + nama, isi, hargaJual: hj, hargaBeli: Math.round(beli / isi) });
-              else DB.barang.push({ id: uid(), kat: 'keteng', nama: 'Keteng ' + nama, hargaBeli: Math.round(beli / isi), hargaJual: hj, stok: Object.fromEntries(DB.outlets.map((o) => [o.id, 0])), min: 0, induk: b.id, isi });
+              if (ket) Object.assign(ket, { nama: 'Keteng ' + nama, isi, hargaJual: hj, hargaBeli: Math.round(beli / isi), outlets: [...b.outlets] });
+              else DB.barang.push({ id: uid(), kat: 'keteng', nama: 'Keteng ' + nama, hargaBeli: Math.round(beli / isi), hargaJual: hj, stok: Object.fromEntries(DB.outlets.map((o) => [o.id, 0])), min: 0, induk: b.id, isi, outlets: [...b.outlets] });
             } else if (ket) { delete ket.induk; }
           }
           App.log(isNew ? 'barang baru' : 'edit barang', b.nama); App.save(); close(); if (onSaved) onSaved(b); else App.views.stok(el);
@@ -469,7 +473,7 @@
           if ($('#s-q', m).value === '' || q < 0) return toast('Isi jumlah', 'bad');
           const before = b.stok[o] || 0;
           const delta = mode === 'restock' ? q : q - before;
-          b.stok[o] = before + delta;
+          b.stok[o] = before + delta; if (delta > 0) App.masukOutlet(b, o);
           const mut = { id: uid(), barangId: b.id, outletId: o, qty: delta, sumber: mode === 'restock' ? 'restock' : 'opname', waktu: new Date().toISOString(), userId: App.user().id };
           if (mode === 'restock') { mut.modal = num($('#s-h', m).value); mut.jual = num($('#s-j', m).value); const s = DB.supplier.find((x) => x.id === $('#s-sup', m).value); if (s) { mut.supplierId = s.id; mut.ket = s.nama; } }
           else mut.ket = $('#s-ket', m).value;
@@ -659,7 +663,7 @@
           p.total = sum(p.items, (i) => i.qty * i.modal);
           p.items.forEach((i) => {
             const b = DB.barang.find((x) => x.id === i.barangId);
-            b.stok[o] = (b.stok[o] || 0) + i.qty;
+            b.stok[o] = (b.stok[o] || 0) + i.qty; App.masukOutlet(b, o);
             DB.mutasiStok.push({ id: uid(), barangId: b.id, outletId: o, qty: i.qty, modal: i.modal, sumber: 'pembelian', ref: p.no, ket: (DB.supplier.find((s) => s.id === p.supplierId) || {}).nama || '', supplierId: p.supplierId || undefined, waktu, userId: p.userId });
           });
           if (status === 'lunas') { p.kanal = $('#pb-k', m).value; p.dibayar = waktu; if (p.kanal !== LUAR) DB.pengeluaran.push({ id: uid(), outletId: o, kasirId: p.userId, waktu, kategori: 'Pembelian stok', nominal: p.total, kanal: p.kanal, ket: `${p.no}${p.nota ? ' / ' + p.nota : ''}`, pembelianId: p.id }); }
