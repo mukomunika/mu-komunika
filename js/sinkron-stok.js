@@ -44,7 +44,11 @@
       }
       if (!b) { rep.tidakDikenal.push(it.nama); return; }
       const t = target.get(b.id) || { qty: 0, beli: null, jual: null };
-      t.qty += Math.round(it.stok); if (it.beli) t.beli = Math.round(it.beli); if (it.jual) t.jual = Math.round(it.jual);
+      t.qty += Math.round(it.stok);
+      /* tolak harga hasil salah baca (mis. 16.546,15 terbaca 1.654.615): modal > 1,5× jual atau jual > 8× modal */
+      const beli = Math.round(it.beli || 0), jual = Math.round(it.jual || 0);
+      if (beli && jual && (beli > jual * 1.5 || jual > beli * 8)) { (rep.hargaDitolak = rep.hargaDitolak || []).push(`${it.nama}: modal ${beli}, jual ${jual}`); }
+      else { if (beli) t.beli = beli; if (jual) t.jual = jual; }
       target.set(b.id, t);
     });
     if (opt.uji) { rep.barangDiset = target.size; rep.totalFile = [...target.values()].reduce((a, t) => a + Math.max(0, t.qty), 0); if (opt.buatBaru) DB.barang = DB.barang.filter((b) => !rep.dibuat.includes(b.nama) || b.stok[outlet] !== undefined); return rep; }
