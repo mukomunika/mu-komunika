@@ -290,7 +290,7 @@
 
     if (invTab === 'barang') {
       const all = DB.barang.filter((b) => App.diOutlets(b, outs));
-      const list = all.filter((b) => (!invKat || b.kat === invKat) && (!invQ || b.nama.toLowerCase().includes(invQ.toLowerCase())) && (!invSt || worst(b) === invSt)).sort((x, y) => x.nama.localeCompare(y.nama));
+      const list = all.filter((b) => (!invKat || b.kat === invKat) && (!invQ || b.nama.toLowerCase().includes(invQ.toLowerCase()) || String(b.barcode || '').trim().toLowerCase() === invQ.trim().toLowerCase()) && (!invSt || worst(b) === invSt)).sort((x, y) => x.nama.localeCompare(y.nama));
       const nilai = sum(all, (b) => sum(outs, (o) => Math.max(0, b.stok[o.id] || 0) * App.hargaAktif(b, o.id).modal));
       const nRestock = all.filter((b) => worst(b) === 'restock').length, nHabis = all.filter((b) => worst(b) === 'habis').length;
       box.innerHTML = `<div class="grid g4" style="margin-bottom:14px">
@@ -299,7 +299,7 @@
           <div class="stat"><div class="lbl">Nilai aset stok (modal FIFO)</div><div class="val">${rp(nilai)}</div></div>
           <div class="stat"><div class="lbl">Perlu tindakan</div><div class="val"><span class="st-txt-restock">${nRestock} restock</span> · <span class="st-txt-habis">${nHabis} habis</span></div></div></div>
         <div class="card"><div class="row" style="margin-bottom:10px;flex-wrap:wrap">
-          <input id="iq" placeholder="Cari nama produk…" value="${esc(invQ)}" style="flex:1;min-width:180px">
+          <input id="iq" placeholder="Cari nama produk / scan barcode…" value="${esc(invQ)}" style="flex:1;min-width:180px">
           <select id="ik"><option value="">Semua kategori</option>${App.katBarang().map((k) => `<option value="${k.id}" ${invKat === k.id ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>
           <select id="is"><option value="">Semua status</option><option value="restock" ${invSt === 'restock' ? 'selected' : ''}>Restock</option><option value="habis" ${invSt === 'habis' ? 'selected' : ''}>Habis</option><option value="aman" ${invSt === 'aman' ? 'selected' : ''}>Aman</option></select>
           ${kelola ? '<button class="btn" id="b-kat">🏷️ Kategori</button><a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
@@ -309,7 +309,7 @@
           const ha = o1 ? App.hargaAktif(b, o1) : { modal: b.hargaBeli, jual: b.hargaJual };
           const ind = App.indukKeteng(b);
           const w = worst(b);
-          return `<tr><td><b>${esc(b.nama)}</b>${ind ? `<div class="small muted">keteng dari ${esc(ind.nama)} · isi ${b.isi}</div>` : ''}${b.blank ? ' <span class="badge">blank</span>' : ''}${ha.lapis > 1 ? ' <span class="badge" title="Ada beberapa harga modal (FIFO)">FIFO ×' + ha.lapis + '</span>' : ''}</td>
+          return `<tr><td><div class="bc-row">${kelola ? `<button type="button" class="bc-btn ${b.barcode ? 'on' : ''}" data-bc="${b.id}" title="${b.barcode ? 'Barcode ' + esc(b.barcode) + ' — klik untuk ganti' : 'Belum ada barcode — klik lalu scan'}">${App.ic('barcode', 16)}</button>` : ''}<div><b>${esc(b.nama)}</b>${b.barcode ? `<div class="bc-kode">${esc(b.barcode)}</div>` : ''}</div></div>${ind ? `<div class="small muted">keteng dari ${esc(ind.nama)} · isi ${b.isi}</div>` : ''}${b.blank ? ' <span class="badge">blank</span>' : ''}${ha.lapis > 1 ? ' <span class="badge" title="Ada beberapa harga modal (FIFO)">FIFO ×' + ha.lapis + '</span>' : ''}</td>
             <td><span class="badge" style="background:${katWarna(b.kat)}22;color:${katWarna(b.kat)}">${esc(katNama(b.kat))}</span>${b.sparepart ? ' <span class="badge">sparepart</span>' : ''}</td>
             <td class="num">${fmtNum(ha.modal)}</td><td class="num">${b.sparepart ? '-' : fmtNum(ha.jual)}</td>
             ${outs.map((o) => { const s = App.stokStatus(b, o.id); return `<td class="num"><span class="${s === 'habis' ? 'st-txt-habis' : s === 'restock' ? 'st-txt-restock' : ''}">${b.stok[o.id] || 0}</span></td>`; }).join('')}
@@ -320,10 +320,21 @@
         }).join('') || `<tr><td colspan="12" class="muted">Tidak ada barang untuk filter ini.</td></tr>`}
         </tbody></table></div><p class="small muted">Status: <span class="badge st-restock">RESTOCK</span> stok ≤ minimum · <span class="badge st-habis">HABIS</span> stok 0. Harga modal & jual mengikuti FIFO (stok masuk paling lama dijual duluan).</p></div>`;
       $('#iq', box).oninput = (e) => { invQ = e.target.value; const p = e.target.selectionStart; App.views.stok(el); const i = $('#iq', el); i.focus(); i.setSelectionRange(p, p); };
+      /* scan barcode di Inventory: barang terdaftar → ditampilkan; belum terdaftar → pilih barangnya untuk disimpan */
+      const scanInv = (code) => {
+        const o1 = outs.length === 1 ? outs[0].id : 'all';
+        const tampil = (b) => { invQ = b.barcode || code; invKat = ''; invSt = ''; App.views.stok(el); };
+        const b = App.cariBarcode(code, o1);
+        if (b) return tampil(b);
+        if (kelola) App.pilihBarangBarcode(code, o1, tampil); else toast('Barcode ' + code + ' belum terdaftar', 'bad');
+      };
+      $('#iq', box).onkeydown = (e) => { if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (/^\S{4,}$/.test(v) && /\d/.test(v) && !all.some((b) => b.nama.toLowerCase().includes(v.toLowerCase()))) { e.preventDefault(); scanInv(v); } };
+      App.pasangScanner('stok', (code) => { if (location.hash.replace('#', '').split('?')[0] === 'stok' && invTab === 'barang' && $('#iq')) scanInv(code); });
       $('#ik', box).onchange = (e) => { invKat = e.target.value; App.views.stok(el); };
       $('#is', box).onchange = (e) => { invSt = e.target.value; App.views.stok(el); };
       if (kelola) {
         $('#b-add', box).onclick = () => formBarang(null, el);
+        $$('[data-bc]', box).forEach((x) => (x.onclick = () => App.formBarcode(DB.barang.find((y) => y.id === x.dataset.bc), () => App.views.stok(el))));
         $('#b-kat', box).onclick = () => formKategori(el);
         $$('[data-ed]', box).forEach((b) => (b.onclick = () => formBarang(DB.barang.find((x) => x.id === b.dataset.ed), el)));
         $$('[data-rs]', box).forEach((b) => (b.onclick = () => formStok(DB.barang.find((x) => x.id === b.dataset.rs), 'restock', el)));
@@ -392,6 +403,7 @@
     const katOpts = (v) => App.katBarang().map((k) => `<option value="${k.id}" ${v === k.id ? 'selected' : ''}>${esc(k.nama)}${k.id === 'service' ? ' (sparepart)' : ''}</option>`).join('') + '<option value="__new">＋ Kategori baru…</option>';
     App.modal(isNew ? 'Produk baru' : 'Edit produk', `<div class="grid g2">
       <label class="f" style="grid-column:1/-1">Nama<input id="b-nama" value="${esc(b.nama)}"></label>
+      <label class="f" style="grid-column:1/-1"><span class="row" style="gap:6px">${App.ic('barcode', 15)} Barcode <span class="small muted">(arahkan mesin scan ke barang)</span></span><input id="b-bc" value="${esc(b.barcode || '')}" placeholder="Klik di sini lalu scan barcode…" autocomplete="off"></label>
       <label class="f">Kategori<select id="b-kat">${katOpts(b.kat)}</select></label>
       <label class="f">Stok minimum (batas restock)<input id="b-min" type="number" value="${b.min}"></label>
       <label class="f">Harga modal<input id="b-beli" data-money value="${b.hargaBeli}"></label>
@@ -427,6 +439,8 @@
         $('#b-save', m).onclick = () => {
           const nama = $('#b-nama', m).value.trim(); if (!nama) return toast('Isi nama', 'bad');
           const kat = $('#b-kat', m).value; if (kat === '__new') return toast('Pilih kategori', 'bad');
+          const bc = $('#b-bc', m).value.trim();
+          if (bc) { const lain = App.bcBentrok(b, bc); if (lain) return toast('Barcode sudah dipakai ' + lain.nama, 'bad'); b.barcode = bc; } else delete b.barcode;
           const beli = num($('#b-beli', m).value), jual = num($('#b-jual', m).value);
           if (!isNew && (beli !== b.hargaBeli || jual !== b.hargaJual)) b.hargaT = new Date().toISOString();
           Object.assign(b, { nama, kat, sparepart: kat === 'service', min: +$('#b-min', m).value || 0, hargaBeli: beli, hargaJual: jual });

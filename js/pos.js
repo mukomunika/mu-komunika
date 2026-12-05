@@ -87,7 +87,7 @@
       </div>
       <div class="k-main">
         <div class="k-left">
-          <div class="k-search"><div class="k-sbox"><label class="k-sin">${App.ic('search', 17)}<input id="k-q" placeholder="Cari barang, scan barcode…" value="${esc(K.q)}" autocomplete="off"></label>${K.bar ? '' : `<button type="button" class="k-mini" id="kp-show">${App.ic('chevd', 12)} Tampilkan PPOB</button>`}</div>
+          <div class="k-search"><div class="k-sbox"><label class="k-sin">${App.ic('search', 17)}<input id="k-q" placeholder="Cari barang, scan barcode…" value="${esc(K.q)}" autocomplete="off"></label><button type="button" class="k-scan" id="k-scan" title="Scan barcode barang">${App.ic('barcode', 18)}<span>Scan</span></button>${K.bar ? '' : `<button type="button" class="k-mini" id="kp-show">${App.ic('chevd', 12)} Tampilkan PPOB</button>`}</div>
             <div class="k-tabs"><button type="button" class="k-tab ${K.tab === 'all' ? 'on' : ''}" data-tab="all">${App.ic('layers', 16)} Semua Barang</button>${kats.map((k) => `<button type="button" class="k-tab ${K.tab === k.id ? 'on' : ''}" data-tab="${k.id}">${App.ic(katIc(k.id), 15)} ${esc(k.nama)}</button>`).join('')}</div></div>
           <div class="k-list" id="k-list"></div>
         </div>
@@ -135,13 +135,30 @@
     $('#k-q', el).oninput = (e) => { K.q = e.target.value; drawList(el, outlet); };
     $('#k-q', el).onkeydown = (e) => {
       if (e.key !== 'Enter') return;
-      const q = K.q.trim().toLowerCase(); if (!q) return;
-      const b = DB.barang.find((x) => x.barcode && String(x.barcode).toLowerCase() === q && App.diOutlet(x, outlet)) || (listOf(outlet).length === 1 ? listOf(outlet)[0] : null);
-      if (b) { addBarang(b, outlet); K.q = ''; e.target.value = ''; drawList(el, outlet); }
+      const q = K.q.trim(); if (!q) return;
+      e.preventDefault();
+      const b = App.cariBarcode(q, outlet) || (listOf(outlet).length === 1 ? listOf(outlet)[0] : null);
+      if (b) { addBarang(b, outlet); K.q = ''; e.target.value = ''; drawList(el, outlet); return; }
+      if (/^\S{4,}$/.test(q) && /\d/.test(q)) { K.q = ''; e.target.value = ''; drawList(el, outlet); scanPos(q, outlet, el); }
     };
+    $('#k-scan', el).onclick = () => { const i = $('#k-q', el); i.focus(); i.select(); toast('Silakan scan barcode barang'); };
+    /* mesin scan: barang langsung masuk keranjang walau kursor tidak di kolom cari */
+    App.pasangScanner('pos', (code) => { if (location.hash.replace('#', '').split('?')[0] === 'pos' && $('#k-list') && !blocked(App.outletId())) scanPos(code, App.outletId(), $('#view')); });
     $$('[data-tab]', el).forEach((b) => (b.onclick = () => { K.tab = b.dataset.tab; $$('[data-tab]', el).forEach((x) => x.classList.toggle('on', x === b)); drawList(el, outlet); }));
     drawList(el, outlet);
     drawCart(el, outlet);
+  };
+  /* hasil scan barcode di kasir */
+  const scanPos = (code, outlet, el) => {
+    const masuk = (x) => {
+      if (x.sparepart) return toast(x.nama + ' adalah sparepart (dipakai di Service)', 'bad');
+      const n = qtyInK(x.id); addBarang(x, outlet);
+      if (qtyInK(x.id) > n) toast('✓ ' + x.nama + ' masuk keranjang', 'good');
+      drawList(el, outlet);
+    };
+    const b = App.cariBarcode(code, outlet);
+    if (b) return masuk(b);
+    App.pilihBarangBarcode(code, outlet, masuk);
   };
   const qtyInK = (id) => sum(K.cart.filter((c) => c.barangId === id), (c) => c.qty);
   const listOf = (outlet) => {

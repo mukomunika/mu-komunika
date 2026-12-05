@@ -337,6 +337,66 @@ App.stokJual = (b, o) => {
    Barang tanpa b.outlets tampil di semua toko. Barang yang masih punya stok di toko itu selalu tampil. */
 App.diOutlet = (b, o) => !o || o === 'all' || !Array.isArray(b.outlets) || b.outlets.includes(o) || ((b.stok || {})[o] || 0) !== 0;
 App.diOutlets = (b, outs) => outs.some((x) => App.diOutlet(b, x.id || x));
+/* ---------- barcode (mesin scan) ---------- */
+App.cariBarcode = (code, o) => { const c = String(code || '').trim().toLowerCase(); return c ? DB.barang.find((x) => String(x.barcode || '').trim().toLowerCase() === c && App.diOutlet(x, o)) || null : null; };
+/* barcode bentrok = dipakai barang lain yang dijual di toko yang sama */
+App.bcBentrok = (b, v) => DB.barang.find((x) => x.id !== b.id && String(x.barcode || '').trim().toLowerCase() === v.toLowerCase() && DB.outlets.some((o) => App.diOutlet(x, o.id) && App.diOutlet(b, o.id)));
+App.setBarcode = (b, v) => { const lain = App.bcBentrok(b, v); if (lain) return lain; b.barcode = v; App.log('barcode barang', `${b.nama}: ${v}`); App.save(); return null; };
+App.formBarcode = (b, onDone) => App.modal('Barcode barang', `<div class="bc-scan">
+    <div class="bc-ic">${App.ic('barcode', 44)}</div><b class="bc-nama">${esc(b.nama)}</b>
+    <p class="small muted">Arahkan mesin scan ke barcode di kemasan barang. Bisa juga ketik angkanya lalu tekan Enter.</p>
+    <input id="bc-in" class="bc-in" value="${esc(b.barcode || '')}" placeholder="Scan barcode di sini…" autocomplete="off"><div id="bc-msg" class="small" style="min-height:18px;margin-top:6px"></div></div>`, {
+  foot: `${b.barcode ? '<button class="btn danger" id="bc-del">Hapus barcode</button>' : ''}<button class="btn primary" id="bc-ok">Simpan</button>`,
+  onMount: (m, close) => {
+    const i = $('#bc-in', m); setTimeout(() => { i.focus(); i.select(); }, 30);
+    const save = () => {
+      const v = i.value.trim(); if (!v) { toast('Scan dulu barcodenya', 'bad'); return i.focus(); }
+      const lain = App.setBarcode(b, v);
+      if (lain) { $('#bc-msg', m).innerHTML = `<span class="st-txt-habis">Barcode ini sudah dipakai: <b>${esc(lain.nama)}</b></span>`; i.select(); return; }
+      close(); toast('Barcode tersimpan: ' + b.nama, 'good'); if (onDone) onDone(b);
+    };
+    i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+    $('#bc-ok', m).onclick = save;
+    const d = $('#bc-del', m); if (d) d.onclick = () => { delete b.barcode; App.log('hapus barcode', b.nama); App.save(); close(); toast('Barcode dihapus'); if (onDone) onDone(b); };
+  },
+});
+/* barcode belum terdaftar: pilih barangnya, barcode langsung disimpan ke barang itu */
+App.pilihBarangBarcode = (code, o, onPick) => App.modal('Barcode belum terdaftar', `<div class="bc-scan" style="padding-bottom:6px">
+    <div class="bc-ic warn">${App.ic('barcode', 36)}</div><div class="bc-code">${esc(code)}</div>
+    <p class="small muted">Pilih barang yang barcodenya ini. Selanjutnya cukup di-scan, barang langsung masuk keranjang.</p></div>
+  <input id="bp-q" placeholder="Ketik nama barang…" autocomplete="off" style="width:100%"><div id="bp-list" class="bp-list"></div>`, {
+  onMount: (m, close) => {
+    const q = $('#bp-q', m); setTimeout(() => q.focus(), 30);
+    const draw = () => {
+      const s = q.value.trim().toLowerCase();
+      const ls = DB.barang.filter((b) => !b.blank && App.diOutlet(b, o) && (!s || b.nama.toLowerCase().includes(s))).sort((a, b) => a.nama.localeCompare(b.nama)).slice(0, 40);
+      $('#bp-list', m).innerHTML = ls.map((b) => `<button type="button" class="bp-it" data-id="${b.id}"><span><b>${esc(b.nama)}</b><small>${esc(katNama(b.kat))} · stok ${(b.stok || {})[o] || 0}${b.barcode ? ' · barcode lama ' + esc(b.barcode) : ''}</small></span>${App.ic('plus', 16)}</button>`).join('') || '<p class="muted small" style="padding:10px">Barang tidak ditemukan.</p>';
+      $$('[data-id]', m).forEach((x) => (x.onclick = () => {
+        const b = DB.barang.find((y) => y.id === x.dataset.id);
+        const lain = App.setBarcode(b, code); if (lain) return toast('Barcode sudah dipakai ' + lain.nama, 'bad');
+        close(); toast('Barcode disimpan ke ' + b.nama, 'good'); onPick(b);
+      }));
+    };
+    q.oninput = draw; draw();
+  },
+});
+/* tangkap input mesin scan (mengetik sangat cepat lalu Enter) saat tidak sedang mengetik di kolom isian */
+App.pasangScanner = (key, onScan) => {
+  App._scan = App._scan || {};
+  if (App._scan[key]) document.removeEventListener('keydown', App._scan[key]);
+  let buf = '', last = 0;
+  const h = (e) => {
+    const t = e.target, ketik = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (ketik || $('#modal-root .modal-bg') || e.ctrlKey || e.altKey || e.metaKey) { buf = ''; return; }
+    const now = Date.now();
+    if (now - last > 80) buf = '';
+    last = now;
+    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4) { e.preventDefault(); onScan(code); } return; }
+    if (e.key.length === 1) buf += e.key;
+  };
+  App._scan[key] = h; document.addEventListener('keydown', h);
+};
+App.lepasScanner = (key) => { if (App._scan && App._scan[key]) { document.removeEventListener('keydown', App._scan[key]); delete App._scan[key]; } };
 App.masukOutlet = (b, o) => { if (o && o !== 'all' && Array.isArray(b.outlets) && !b.outlets.includes(o)) b.outlets.push(o); };
 /* buka bungkus otomatis bila stok keteng kurang: stok bungkus berkurang, stok batang bertambah */
 App.bukaBungkus = (b, o, butuh, ref) => {
