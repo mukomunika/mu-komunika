@@ -422,7 +422,7 @@
     const per = 25, pages = Math.max(1, Math.ceil(list.length / per));
     RW.page = Math.min(RW.page, pages);
     const showLaba = App.can('laporan');
-    el.innerHTML = `<div class="page-head"><div class="ph-ic">🕑</div><div><h1>Riwayat Transaksi</h1><span class="muted">${esc(App.outletName(outlet))}</span></div><span class="grow"></span>${showLaba ? `<button class="btn c-wa" id="rw-wa">${App.ic('whatsapp', 15)} Kirim WA (gambar)</button>` : ''}<button class="btn primary" id="rw-pdf">📄 Simpan PDF / Cetak</button><button class="btn" id="rw-csv">⬇️ Excel</button></div>
+    el.innerHTML = `<div class="page-head"><div class="ph-ic">🕑</div><div><h1>Riwayat Transaksi</h1><span class="muted">${esc(App.outletName(outlet))}</span></div><span class="grow"></span>${showLaba ? `<button class="btn c-wa" id="rw-wa">${App.ic('whatsapp', 15)} Kirim WA (gambar)</button>` : ''}<button class="btn primary" id="rw-pdf">📄 Download Rekap PDF</button><button class="btn" id="rw-csv">⬇️ Excel</button></div>
       <div class="card"><div class="row" style="flex-wrap:wrap">
         <input id="rw-q" placeholder="Cari invoice / barang / pelanggan…" value="${esc(RW.q)}" style="flex:1;min-width:200px">
         <select id="rw-m"><option value="">Semua menu</option>${MENU.map((m) => `<option value="${m.id}" ${RW.menu === m.id ? 'selected' : ''}>${m.ic} ${esc(m.nama)}</option>`).join('')}</select>
@@ -442,8 +442,8 @@
     $('#rw-prev', el).onclick = () => { RW.page--; re(); };
     $('#rw-next', el).onclick = () => { RW.page++; re(); };
     $('#rw-csv', el).onclick = () => App.csv(`riwayat-${RW.d1}_${RW.d2}.csv`, [['Waktu', 'No', 'Outlet', 'Menu', 'Keterangan', 'Bayar admin', 'Nominal', 'Admin', 'Total', ...(showLaba ? ['Modal', 'Laba'] : []), 'Kasir', 'Status'], ...list.map((t) => [fmtTglJam(t.waktu), t.no, App.outletName(t.outletId), menuById(t.menu).nama, App.trxKet(t), App.viaNama(t), t.nominal, t.admin, t.total, ...(showLaba ? [t.modal, t.laba] : []), App.userName(t.kasirId), t.status])]);
-    $('#rw-pdf', el).onclick = () => App.printHTML(`<div class="doc"><div style="display:flex;gap:10px;align-items:center"><img src="${App.logoOf(outlet)}" style="width:56px"><div><b>RIWAYAT TRANSAKSI — ${esc(App.outletName(outlet).toUpperCase())}</b><br>${fmtTgl(RW.d1)} – ${fmtTgl(RW.d2)}${RW.menu ? ' · ' + esc(menuById(RW.menu).nama) : ''}${RW.q ? ' · cari "' + esc(RW.q) + '"' : ''}</div></div>
-      <p>Transaksi: <b>${aktif.length}</b> · Nilai: <b>${rp(sum(aktif, (t) => t.total))}</b>${showLaba ? ` · Laba: <b>${rp(sum(aktif, (t) => sum(App.lines(t), (l) => l.laba)))}</b>` : ''}</p>${App.trxTable(list, { outletCol: outlet === 'all', actions: false })}<p class="small">Dicetak ${fmtTglJam(new Date().toISOString())} oleh ${esc(u.nama)}</p></div>`, '210mm', `riwayat-${RW.d1}_${RW.d2}.html`);
+    /* rekap PDF: format Laporan Dokumen Resmi, file Rekap_Transaksi_YYYY-MM-DD.pdf, mengikuti filter yang dipilih */
+    $('#rw-pdf', el).onclick = () => App.unduhRekapPDF(list, outlet, RW.d1, RW.d2, [RW.menu ? menuById(RW.menu).nama : '', RW.q ? `cari "${RW.q}"` : ''].filter(Boolean).join(' · ') || 'Semua transaksi');
   };
 
   function exportCSV(R) {
