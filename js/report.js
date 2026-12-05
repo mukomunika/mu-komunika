@@ -422,7 +422,7 @@
     const per = 25, pages = Math.max(1, Math.ceil(list.length / per));
     RW.page = Math.min(RW.page, pages);
     const showLaba = App.can('laporan');
-    el.innerHTML = `<div class="page-head"><div class="ph-ic">🕑</div><div><h1>Riwayat Transaksi</h1><span class="muted">${esc(App.outletName(outlet))}</span></div><span class="grow"></span>${showLaba ? `<button class="btn c-wa" id="rw-wa">${App.ic('whatsapp', 15)} Kirim WA (gambar)</button>` : ''}<button class="btn primary" id="rw-pdf">📄 Download Rekap PDF</button><button class="btn" id="rw-csv">⬇️ Excel</button></div>
+    el.innerHTML = `<div class="page-head"><div class="ph-ic">🕑</div><div><h1>Riwayat Transaksi</h1><span class="muted">${esc(App.outletName(outlet))}</span></div><span class="grow"></span>${showLaba ? `<button class="btn c-wa" id="rw-wa">${App.ic('whatsapp', 15)} Kirim WA (gambar)</button>` : ''}<button class="btn primary" id="rw-pdf">📄 Lihat Rekap PDF</button><button class="btn" id="rw-csv">⬇️ Excel</button></div>
       <div class="card"><div class="row" style="flex-wrap:wrap">
         <input id="rw-q" placeholder="Cari invoice / barang / pelanggan…" value="${esc(RW.q)}" style="flex:1;min-width:200px">
         <select id="rw-m"><option value="">Semua menu</option>${MENU.map((m) => `<option value="${m.id}" ${RW.menu === m.id ? 'selected' : ''}>${m.ic} ${esc(m.nama)}</option>`).join('')}</select>

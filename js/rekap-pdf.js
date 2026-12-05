@@ -20,42 +20,42 @@
   App.namaRekap = (d1, d2) => `Rekap_Transaksi_${d1}${d2 && d2 !== d1 ? '_sd_' + d2 : ''}`;
 
   const CSS = `
-  .rk{width:${PW}px;background:#fff;color:#111827;font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;font-size:11px;line-height:1.3}
+  .rk{width:${PW}px;background:#fff;color:#111827;font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;font-size:8.5px;line-height:1.3}
   .rk *{box-sizing:border-box}
-  .rk-pg{width:${PW}px;height:${PH}px;padding:38px 46px;background:#fff;overflow:hidden;position:relative}
-  .rk-h{display:flex;gap:22px;align-items:center;padding-bottom:14px;border-bottom:3px solid #111827}
-  .rk-h img{width:84px;height:84px;object-fit:contain;border-radius:8px}
-  .rk-h b{display:block;font-size:27px;font-weight:900;letter-spacing:.2px;color:#111827}
-  .rk-h span{display:block;font-size:14px;font-weight:700;color:#4b5563;margin-top:4px}
-  .rk-ti{text-align:center;margin:20px 0 22px}
-  .rk-ti b{display:block;font-size:18px;font-weight:900;letter-spacing:1.2px}
-  .rk-ti span{display:block;font-size:11px;color:#6b7280;margin-top:6px}
+  .rk-pg{width:${PW}px;height:${PH}px;padding:34px 40px;background:#fff;overflow:hidden;position:relative}
+  .rk-h{display:flex;gap:14px;align-items:center;padding-bottom:9px;border-bottom:2px solid #111827}
+  .rk-h img{width:52px;height:52px;object-fit:contain;border-radius:6px}
+  .rk-h b{display:block;font-size:19px;font-weight:900;letter-spacing:.1px;color:#111827}
+  .rk-h span{display:block;font-size:9.5px;font-weight:600;color:#4b5563;margin-top:2px}
+  .rk-ti{text-align:center;margin:13px 0 14px}
+  .rk-ti b{display:block;font-size:13px;font-weight:900;letter-spacing:.6px}
+  .rk-ti span{display:block;font-size:8px;color:#6b7280;margin-top:3px}
   .rk-ti span i{font-style:normal;font-weight:700;color:#4b5563}
-  .rk-tab{display:inline-block;color:#fff;font-weight:800;font-size:12.5px;padding:7px 13px;border-radius:7px 7px 0 0;margin-top:14px}
+  .rk-tab{display:inline-block;color:#fff;font-weight:800;font-size:8.5px;padding:5px 8px;border-radius:5px 5px 0 0;margin-top:12px}
   .rk-tab.gold{background:#C9A063}.rk-tab.slate{background:#4A6178}.rk-tab.purple{background:#7E57A8}
-  .rk-kh{display:flex;justify-content:space-between;align-items:center;background:#E2E8F0;border:1px solid #CBD5E1;border-bottom:0;border-radius:7px 7px 0 0;padding:9px 14px;font-weight:800;font-size:12.5px;margin-top:22px}
-  .rk-kh span{font-weight:700;font-size:12px}
+  .rk-kh{display:flex;justify-content:space-between;align-items:center;background:#E2E8F0;border:1px solid #CBD5E1;border-bottom:0;border-radius:5px 5px 0 0;padding:6px 9px;font-weight:800;font-size:9px;margin-top:14px}
+  .rk-kh span{font-weight:700;font-size:8.5px}
   table.rk-t{width:100%;border-collapse:collapse;border:1px solid #D1D5DB}
-  .rk-t th{background:#EFEFEF;font-size:10.5px;font-weight:800;text-transform:uppercase;color:#333;text-align:left;padding:9px 8px;border-bottom:2px solid #D1D5DB}
-  .rk-t td{font-size:11px;padding:8px 8px;border-top:1px solid #E5E7EB;border-left:1px solid #E5E7EB;vertical-align:middle;font-weight:700}
+  .rk-t th{background:#EFEFEF;font-size:7.5px;font-weight:700;text-transform:uppercase;color:#333;text-align:left;padding:5px 5px;border-bottom:1.5px solid #D1D5DB;letter-spacing:.2px}
+  .rk-t td{font-size:8.5px;padding:4px 5px;border-top:1px solid #E5E7EB;border-left:1px solid #E5E7EB;vertical-align:middle;font-weight:400}
   .rk-t td:first-child{border-left:0}
   .rk-t .n{text-align:right;white-space:nowrap}.rk-t .c{text-align:center}
-  .rk-t td.m{color:#555;font-weight:400}
-  .rk-t td.no{color:#555;font-weight:400;text-align:center}
+  .rk-t td.n:not(.m){font-weight:700}
+  .rk-t td.m{color:#666}
+  .rk-t td.no{color:#666;text-align:center}
   .rk-t .lb{color:#15803D}
   .rk-t td.lb.neg{color:#B91C1C}
-  .rk-t tr:nth-child(even) td{background:#FAFBFC}
-  .rk-t tr.tot td{background:#F1F5F9;border-top:2.5px solid #222;font-weight:800}
-  .rk-t td.ket{font-size:10.5px}
-  .rk-sum{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-top:28px;border:1.5px solid #D1D5DB;border-radius:12px;background:#F8FAFC;padding:22px 30px}
-  .rk-sum .l{flex:1;min-width:0}.rk-sum .l b{display:block;font-size:16px;font-weight:800;white-space:nowrap}
-  .rk-sum .l span{display:block;font-size:12px;color:#6B7280;margin-top:6px}
+  .rk-t tr.tot td{background:#F1F5F9;border-top:2px solid #222;font-weight:700}
+  .rk-t td.ket{font-size:8px}
+  .rk-sum{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px;border:1px solid #D1D5DB;border-radius:8px;background:#F8FAFC;padding:13px 18px}
+  .rk-sum .l{flex:1;min-width:0}.rk-sum .l b{display:block;font-size:11.5px;font-weight:800;white-space:nowrap}
+  .rk-sum .l span{display:block;font-size:8.5px;color:#6B7280;margin-top:3px}
   .rk-sum .r{text-align:right;white-space:nowrap;flex:none}
-  .rk-sum .r .om{font-size:19px;font-weight:800}.rk-sum .r .om em{font-style:normal;color:#15803D}
-  .rk-sum .r .md{font-size:13px;color:#4B5563;margin-top:3px}.rk-sum .r .md b{color:#374151}
-  .rk-sum .r .lbt{font-size:18px;font-weight:800;color:#15803D;margin-top:4px}
-  .rk-empty{text-align:center;color:#9CA3AF;padding:30px 0;font-size:13px}
-  .rk-foot{position:absolute;left:46px;right:46px;bottom:16px;display:flex;justify-content:space-between;font-size:9px;color:#9CA3AF}
+  .rk-sum .r .om{font-size:13px;font-weight:800}.rk-sum .r .om em{font-style:normal;color:#15803D}
+  .rk-sum .r .md{font-size:9px;color:#4B5563;margin-top:2px}.rk-sum .r .md b{color:#374151}
+  .rk-sum .r .lbt{font-size:12.5px;font-weight:800;color:#15803D;margin-top:2px}
+  .rk-empty{text-align:center;color:#9CA3AF;padding:10px 0;font-size:8.5px;font-style:italic}
+  .rk-foot{position:absolute;left:40px;right:40px;bottom:14px;display:flex;justify-content:space-between;font-size:7px;color:#9CA3AF}
   `;
 
   /* ---------- isi dokumen (satu kolom panjang, nanti dipotong per halaman) ---------- */
@@ -180,47 +180,96 @@
     return pages;
   }
 
-  /* ---------- tombol: unduh PDF ---------- */
+  /* ---------- susun halaman di luar layar (dipakai pratinjau, PDF & cetak) ---------- */
+  async function buatHalaman(html, outlet, nama) {
+    const host = document.createElement('div');
+    host.style.cssText = `position:fixed;left:-${PW + 4000}px;top:0;width:${PW}px;pointer-events:none;z-index:-1`;
+    host.innerHTML = html;
+    document.body.appendChild(host);
+    const src = host.firstElementChild;
+    await Promise.all([...src.querySelectorAll('img')].map((im) => (im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; }))));
+    const wrap = document.createElement('div'); wrap.className = 'rk'; wrap.appendChild(src.querySelector('style').cloneNode(true));
+    host.appendChild(wrap);
+    const pages = susunHalaman(src, wrap, `${App.tokoInfo(outlet).nama} · ${nama}`);
+    src.remove();
+    return { host, wrap, pages };
+  }
+  async function simpanPDF(pages, nama) {
+    await libs();
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    pdf.setProperties({ title: nama, creator: 'MU Komunika ERP' });
+    for (let i = 0; i < pages.length; i++) {
+      const cv = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.7), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    }
+    await App.download(nama + '.pdf', pdf.output('blob'), 'application/pdf');
+    toast(`${nama}.pdf tersimpan (${pages.length} halaman)`, 'good');
+  }
+  /* cetak lewat iframe: 1 halaman susunan = 1 lembar A4; nama file "Simpan sebagai PDF" = judul dokumen */
+  function cetak(wrap, nama) {
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    const d = f.contentDocument;
+    d.open();
+    d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nama)}</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}.rk-pg{page-break-after:always;break-after:page;width:210mm!important;height:297mm!important}.rk-pg:last-child{page-break-after:auto;break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${wrap.outerHTML}</body></html>`);
+    d.close();
+    const judulLama = document.title;
+    document.title = nama;
+    setTimeout(() => {
+      try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Gagal membuka jendela cetak', 'bad'); }
+      setTimeout(() => { document.title = judulLama; f.remove(); }, 1500);
+    }, 400);
+  }
+
+  /* ---------- tombol di Riwayat Transaksi: PRATINJAU dulu, lalu Cetak / Simpan PDF ---------- */
   App.unduhRekapPDF = async (list, outlet, d1, d2, filterTxt) => {
     const nama = App.namaRekap(d1, d2);
-    const ld = App.modal('Rekap Transaksi', `<p class="muted">⏳ Menyusun <b>${esc(nama)}.pdf</b>…</p>`);
-    let html;
-    try { html = await App.rekapHTML(list, outlet, d1, d2, filterTxt); } catch (e) { ld.close(); console.error(e); return toast('Gagal menyusun rekap: ' + e.message, 'bad'); }
-    try {
-      await libs();
-      const host = document.createElement('div');
-      host.style.cssText = `position:fixed;left:-${PW + 4000}px;top:0;width:${PW}px;pointer-events:none;z-index:-1`;
-      host.innerHTML = html;
-      document.body.appendChild(host);
-      const src = host.firstElementChild;
-      await Promise.all([...src.querySelectorAll('img')].map((im) => (im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; }))));
-      const wrap = document.createElement('div'); wrap.className = 'rk'; wrap.appendChild(src.querySelector('style').cloneNode(true));
-      host.appendChild(wrap);
-      const pages = susunHalaman(src, wrap, `${App.tokoInfo(outlet).nama} · ${nama}`);
-      src.remove();
-      const { jsPDF } = window.jspdf;
-      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
-      pdf.setProperties({ title: nama, creator: 'MU Komunika ERP' });
-      for (let i = 0; i < pages.length; i++) {
-        const cv = await window.html2canvas(pages[i], { scale: 1.6, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW });
-        if (i) pdf.addPage();
-        pdf.addImage(cv.toDataURL('image/jpeg', 0.78), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-      }
-      host.remove();
-      const blob = pdf.output('blob');
-      ld.close();
-      await App.download(nama + '.pdf', blob, 'application/pdf');
-      toast(`${nama}.pdf diunduh (${pages.length} halaman)`, 'good');
-    } catch (e) {
-      console.warn('PDF langsung gagal, pakai dialog cetak', e);
-      ld.close();
-      /* cadangan: dialog cetak → "Simpan sebagai PDF" (nama file mengikuti judul halaman) */
-      const judulLama = document.title;
-      document.title = nama;
-      const balik = () => { document.title = judulLama; window.removeEventListener('afterprint', balik); };
-      window.addEventListener('afterprint', balik);
-      App.printHTML(`<div class="lr-print">${html}</div>`, '210mm', nama + '.html');
-      toast('Pilih "Simpan sebagai PDF" di jendela cetak', 'good');
-    }
+    const ld = App.modal('Rekap Transaksi', '<p class="muted">⏳ Menyusun laporan…</p>');
+    let H;
+    try { const html = await App.rekapHTML(list, outlet, d1, d2, filterTxt); H = await buatHalaman(html, outlet, nama); }
+    catch (e) { ld.close(); console.error(e); return toast('Gagal menyusun rekap: ' + e.message, 'bad'); }
+    ld.close();
+    const per = (d) => { const x = new Date(d + 'T12:00:00'); return `${HARI[x.getDay()]}, ${pad(x.getDate())} ${BULAN[x.getMonth()]} ${x.getFullYear()}`; };
+    const judul = `Rekap Transaksi (${per(d1)}${d2 && d2 !== d1 ? ' – ' + per(d2) : ''})`;
+    const ov = document.createElement('div');
+    ov.className = 'rkv';
+    ov.innerHTML = `<style>
+      .rkv{position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.55);display:flex;align-items:stretch;justify-content:center;padding:18px}
+      .rkv-box{background:#fff;border-radius:14px;display:flex;flex-direction:column;width:100%;max-width:1500px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+      .rkv-top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#E8EFE6;border-bottom:1px solid #d6dfd3;flex-wrap:wrap}
+      .rkv-ic{width:38px;height:38px;border-radius:9px;background:#dfe6f3;color:#4F46E5;font-weight:800;font-size:12px;display:grid;place-items:center;flex:none}
+      .rkv-t{flex:1;min-width:180px}.rkv-t b{display:block;font-size:15px;color:#111827}.rkv-t span{font-size:11px;color:#4b5563}
+      .rkv-top button{border:0;border-radius:9px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+      .rkv-p{background:#4F46E5;color:#fff}.rkv-s{background:#15803D;color:#fff}.rkv-x{background:#FDE2E4;color:#BE123C}
+      .rkv-top button:disabled{opacity:.6;cursor:wait}
+      .rkv-scroll{flex:1;overflow:auto;background:#fff;padding:16px 0}
+      .rkv-pages{margin:0 auto;width:${PW}px;transform-origin:top left}
+      .rkv-pages .rk-pg{margin:0 auto 14px;box-shadow:0 0 0 1px #e5e7eb,0 4px 14px rgba(0,0,0,.08)}
+      @media (max-width:700px){.rkv{padding:0}.rkv-box{border-radius:0}}
+    </style>
+    <div class="rkv-box"><div class="rkv-top"><div class="rkv-ic">PDF</div><div class="rkv-t"><b>${esc(judul)}</b><span>${esc(nama)}.pdf · ${H.pages.length} halaman</span></div>
+      <button class="rkv-p" data-a="print">🖨️ Cetak</button><button class="rkv-s" data-a="pdf">💾 Simpan PDF</button><button class="rkv-x" data-a="close">✕ Tutup</button></div>
+      <div class="rkv-scroll"><div class="rkv-pages"></div></div></div>`;
+    document.body.appendChild(ov);
+    const box = ov.querySelector('.rkv-pages');
+    const tampil = H.wrap.cloneNode(true);
+    box.appendChild(tampil);
+    /* layar sempit (HP): perkecil halaman agar pas lebar layar */
+    const pas = () => { const w = ov.querySelector('.rkv-scroll').clientWidth - 16; const s = Math.min(1, w / PW); box.style.transform = s < 1 ? `scale(${s})` : ''; box.style.marginLeft = s < 1 ? '8px' : ''; box.style.height = s < 1 ? tampil.offsetHeight * s + 'px' : ''; };
+    pas(); window.addEventListener('resize', pas);
+    const tutup = () => { window.removeEventListener('resize', pas); document.removeEventListener('keydown', esc_); ov.remove(); H.host.remove(); };
+    const esc_ = (e) => { if (e.key === 'Escape') tutup(); };
+    document.addEventListener('keydown', esc_);
+    ov.querySelector('[data-a=close]').onclick = tutup;
+    ov.querySelector('[data-a=print]').onclick = () => cetak(H.wrap, nama);
+    ov.querySelector('[data-a=pdf]').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; const t = b.innerHTML; b.innerHTML = '⏳ Menyimpan…';
+      try { await simpanPDF(H.pages, nama); }
+      catch (err) { console.warn(err); toast('Gagal membuat PDF langsung — pakai Cetak lalu pilih "Simpan sebagai PDF"', 'bad'); }
+      b.disabled = false; b.innerHTML = t;
+    };
   };
 })();
