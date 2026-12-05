@@ -399,6 +399,8 @@
     const isNew = !b;
     b = b || { id: uid(), kat: invKat || 'acc', nama: '', hargaBeli: 0, hargaJual: 0, stok: {}, min: 3 };
     const ket = DB.barang.find((x) => x.induk === b.id); /* keteng turunan (untuk rokok bungkus) */
+    const he = isNew ? { modal: b.hargaBeli, jual: b.hargaJual } : App.hargaEdit(b); /* harga yang sedang dipakai Kasir */
+    const heK = ket ? App.hargaEdit(ket) : null;
     const rokokBks = DB.barang.filter((x) => x.kat === 'rokok' && x.id !== b.id);
     const katOpts = (v) => App.katBarang().map((k) => `<option value="${k.id}" ${v === k.id ? 'selected' : ''}>${esc(k.nama)}${k.id === 'service' ? ' (sparepart)' : ''}</option>`).join('') + '<option value="__new">＋ Kategori baru…</option>';
     App.modal(isNew ? 'Produk baru' : 'Edit produk', `<div class="grid g2">
@@ -406,12 +408,13 @@
       <label class="f" style="grid-column:1/-1"><span class="row" style="gap:6px">${App.ic('barcode', 15)} Barcode <span class="small muted">(arahkan mesin scan ke barang)</span></span><input id="b-bc" value="${esc(b.barcode || '')}" placeholder="Klik di sini lalu scan barcode…" autocomplete="off"></label>
       <label class="f">Kategori<select id="b-kat">${katOpts(b.kat)}</select></label>
       <label class="f">Stok minimum (batas restock)<input id="b-min" type="number" value="${b.min}"></label>
-      <label class="f">Harga modal<input id="b-beli" data-money value="${b.hargaBeli}"></label>
-      <label class="f">Harga jual<input id="b-jual" data-money value="${b.hargaJual}"></label>
+      <label class="f">Harga modal<input id="b-beli" data-money value="${he.modal}"></label>
+      <label class="f">Harga jual<input id="b-jual" data-money value="${he.jual}"></label>
+      ${(() => { if (isNew) return ''; const hs = App.outletsOf('all').filter((o) => App.diOutlet(b, o.id)).map((o) => ({ o, h: App.hargaAktif(b, o.id) })); return hs.some((x) => x.h.modal !== he.modal || x.h.jual !== he.jual) ? `<p class="small muted" style="grid-column:1/-1;margin:0">Harga di Kasir sekarang: ${hs.map((x) => `${esc(x.o.nama.replace('MU Komunika ', ''))} modal ${fmtNum(x.h.modal)} / jual ${fmtNum(x.h.jual)}`).join(' · ')}. Setelah disimpan semua toko memakai harga di atas.</p>` : ''; })()}
       <div class="f" style="grid-column:1/-1">Dijual di toko<div class="row" style="flex-wrap:wrap;gap:14px;margin-top:4px">${App.outletsOf('all').map((o) => { const cur = App.outletId(); const on = isNew ? (!cur || cur === 'all' || cur === o.id) : App.diOutlet(b, o.id); return `<label class="row"><input type="checkbox" data-mo="${o.id}" ${on ? 'checked' : ''}> ${esc(o.nama)}</label>`; }).join('')}</div><span class="small muted">Barang hanya tampil di Kasir & Inventory toko yang dicentang.</span></div>
       ${isNew ? DB.outlets.map((o) => `<label class="f">Stok awal ${esc(o.nama)}<input type="number" data-o="${o.id}" value="0"></label>`).join('') : ''}
       <div id="x-rokok" style="grid-column:1/-1"></div></div>
-      ${!isNew ? '<p class="small muted">Mengubah harga di sini berlaku untuk stok yang ada sekarang. Stok masuk berikutnya lewat Pembelian memakai harganya sendiri (FIFO).</p>' : ''}`, {
+      ${!isNew ? '<p class="small muted">Mengubah harga di sini langsung berlaku di Kasir semua toko untuk stok yang ada sekarang. Stok masuk berikutnya lewat Pembelian memakai harganya sendiri (FIFO).</p>' : ''}`, {
       foot: `${!isNew ? '<button class="btn danger" id="b-del">Hapus</button>' : ''}<button class="btn primary" id="b-save">Simpan</button>`,
       onMount: (m, close) => {
         App.moneyInputs(m);
@@ -420,7 +423,7 @@
           const x = $('#x-rokok', m);
           if (kat === 'rokok') x.innerHTML = `<div class="src-box" style="margin-top:4px"><label class="row"><input type="checkbox" id="r-k" ${ket ? 'checked' : ''}> <b>Bisa dijual keteng (per batang)</b></label>
             <div class="grid g3" style="margin-top:8px"><label class="f">Isi per bungkus<select id="r-isi">${[12, 16, 20].map((n) => `<option ${((ket && ket.isi) || 16) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-            <label class="f">Harga jual per batang<input id="r-j" data-money value="${ket ? ket.hargaJual : ''}"></label><div class="small muted" style="align-self:end">Bila stok keteng habis, kasir otomatis membuka 1 bungkus dari stok rokok ini.</div></div></div>`;
+            <label class="f">Harga jual per batang<input id="r-j" data-money value="${heK ? heK.jual : ''}"></label><div class="small muted" style="align-self:end">Bila stok keteng habis, kasir otomatis membuka 1 bungkus dari stok rokok ini.</div></div></div>`;
           else if (kat === 'keteng') x.innerHTML = `<div class="src-box" style="margin-top:4px"><div class="grid g2"><label class="f">Rokok bungkus induk<select id="k-ind"><option value="">— tanpa induk —</option>${rokokBks.map((r) => `<option value="${r.id}" ${b.induk === r.id ? 'selected' : ''}>${esc(r.nama)}</option>`).join('')}</select></label>
             <label class="f">Isi per bungkus<select id="k-isi">${[12, 16, 20].map((n) => `<option ${(b.isi || 16) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div></div>`;
           else if (kat === 'voucher') x.innerHTML = `<label class="row" style="margin-top:4px"><input type="checkbox" id="v-bl" ${b.blank ? 'checked' : ''}> <b>Voucher blank</b> <span class="small muted">— bahan voucher custom di Kasir → Voucher</span></label>`;
@@ -442,8 +445,8 @@
           const bc = $('#b-bc', m).value.trim();
           if (bc) { const lain = App.bcBentrok(b, bc); if (lain) return toast('Barcode sudah dipakai ' + lain.nama, 'bad'); b.barcode = bc; } else delete b.barcode;
           const beli = num($('#b-beli', m).value), jual = num($('#b-jual', m).value);
-          if (!isNew && (beli !== b.hargaBeli || jual !== b.hargaJual)) b.hargaT = new Date().toISOString();
-          Object.assign(b, { nama, kat, sparepart: kat === 'service', min: +$('#b-min', m).value || 0, hargaBeli: beli, hargaJual: jual });
+          if (isNew) Object.assign(b, { hargaBeli: beli, hargaJual: jual }); else App.setHarga(b, beli, jual);
+          Object.assign(b, { nama, kat, sparepart: kat === 'service', min: +$('#b-min', m).value || 0 });
           { const mo = $$('[data-mo]', m); const lain = isNew ? [] : Array.isArray(b.outlets) ? b.outlets.filter((x) => !mo.some((i) => i.dataset.mo === x)) : DB.outlets.filter((o) => !mo.some((i) => i.dataset.mo === o.id)).map((o) => o.id);
             b.outlets = [...lain, ...mo.filter((i) => i.checked).map((i) => i.dataset.mo)];
             if (isNew) $$('[data-o]', m).forEach((i) => { if (+i.value) App.masukOutlet(b, i.dataset.o); }); }
@@ -457,7 +460,7 @@
             if (rk.checked) {
               const isi = +$('#r-isi', m).value, hj = num($('#r-j', m).value);
               if (!hj) return toast('Isi harga jual per batang', 'bad');
-              if (ket) Object.assign(ket, { nama: 'Keteng ' + nama, isi, hargaJual: hj, hargaBeli: Math.round(beli / isi), outlets: [...b.outlets] });
+              if (ket) { App.setHarga(ket, Math.round(beli / isi), hj); Object.assign(ket, { nama: 'Keteng ' + nama, isi, outlets: [...b.outlets] }); }
               else DB.barang.push({ id: uid(), kat: 'keteng', nama: 'Keteng ' + nama, hargaBeli: Math.round(beli / isi), hargaJual: hj, stok: Object.fromEntries(DB.outlets.map((o) => [o.id, 0])), min: 0, induk: b.id, isi, outlets: [...b.outlets] });
             } else if (ket) { delete ket.induk; }
           }

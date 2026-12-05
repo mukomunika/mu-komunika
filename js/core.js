@@ -318,6 +318,19 @@ App.hargaAktif = (b, o) => {
   const a = layers[0] || (last ? { modal: +last.modal || 0, jual: last.jual != null ? +last.jual : b.hargaJual } : { modal: b.hargaBeli, jual: b.hargaJual });
   return { modal: a.modal, jual: a.jual, lapis: layers.length };
 };
+/* harga yang tampil untuk diedit: harga aktif di toko yang dipilih (atau toko pertama yang masih ada stoknya) */
+App.hargaEdit = (b) => {
+  const cur = App.outletId();
+  const o = cur && cur !== 'all' ? cur : (DB.outlets.find((x) => ((b.stok || {})[x.id] || 0) > 0) || {}).id;
+  return o ? App.hargaAktif(b, o) : { modal: b.hargaBeli, jual: b.hargaJual };
+};
+/* ubah harga manual: berlaku langsung di SEMUA toko (harga stok masuk lama tidak dipakai lagi) */
+App.setHarga = (b, beli, jual) => {
+  const beda = beli !== b.hargaBeli || jual !== b.hargaJual || DB.outlets.some((o) => { const h = App.hargaAktif(b, o.id); return h.modal !== beli || h.jual !== jual; });
+  b.hargaBeli = beli; b.hargaJual = jual;
+  if (beda) b.hargaT = new Date().toISOString();
+  return beda;
+};
 /* total modal FIFO untuk qty yang terjual */
 App.fifoModal = (b, o, qty) => {
   const { layers } = App.fifoLayers(b, o);
