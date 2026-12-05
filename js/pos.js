@@ -111,10 +111,14 @@
     $('#kp-j', el).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#kp-add', el).click(); });
     $('#kp-v', el).onclick = () => { P.voucher = !P.voucher; if (P.voucher && !P.vb) P.vb = (blanks[0] || {}).id || ''; App.views.pos(el); };
     if ($('#kp-vb', el)) $('#kp-vb', el).onchange = (e) => (P.vb = e.target.value);
-    $('#kp-add', el).onclick = () => {
+    $('#kp-add', el).onclick = async () => {
       if (!P.nama.trim()) return toast('Isi nama item (mis. Token 20k)', 'bad');
       if (!P.jual) return toast('Isi harga jual', 'bad');
       if (P.modal && !P.sumber) return toast('Pilih sumber saldo yang dipotong', 'bad');
+      /* cegah salah ketik modal (mis. 5.140 untuk token 50K) — modal terlalu kecil / lebih besar dari harga jual */
+      if (!P.voucher && P.modal && (P.modal * 3 < P.jual || P.modal > P.jual * 1.2)) {
+        if (!(await App.ask(`Modal ${rp(P.modal)} untuk harga jual ${rp(P.jual)} terlihat tidak wajar (salah ketik?). Tetap masukkan?`, { ok: 'Ya, sudah benar' }))) { setTimeout(() => $('#kp-m') && $('#kp-m').focus(), 0); return; }
+      }
       const it = { ppob: true, nama: P.nama.trim(), kat: P.voucher ? 'voucher' : 'sp', qty: 1, harga: P.jual, paketModal: P.modal || 0, serverId: P.sumber || undefined };
       if (P.voucher) {
         const b = barangOf(P.vb);
