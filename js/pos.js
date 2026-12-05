@@ -45,6 +45,7 @@
      riwayat PPOB, cari barang + tab kategori, daftar barang, keranjang & pembayaran.
      ===================================================================== */
   let K = null;
+  App.keranjangIsi = () => !!(K && K.cart && K.cart.length);
   const newK = (outlet) => ({ outlet, cart: [], diskon: 0, q: '', tab: 'all', bar: true, p: { nama: '', sumber: '', modal: 0, jual: 0, voucher: false, vb: '' } });
 
   /* riwayat item PPOB untuk tombol cepat (dari keranjang PPOB & transaksi SP lama) */

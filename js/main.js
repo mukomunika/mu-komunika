@@ -309,3 +309,26 @@
     if (App.user()) start(); else login();
   }
 })();
+
+/* Pembaruan otomatis: cek version.txt tiap 2 menit & saat aplikasi dibuka lagi. Bila ada versi baru dan kasir
+   sedang tidak sibuk (tidak ada jendela terbuka, keranjang kosong, tidak sedang mengetik) → muat ulang. */
+(() => {
+  const VER = window.MU_VER;
+  if (!VER || !/^https?:/.test(location.protocol)) return;
+  let baru = null;
+  const sibuk = () => document.querySelector('.modal-bg') || (App.keranjangIsi && App.keranjangIsi()) || ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName) || (App.cloud && App.cloud.on && App.cloud.status === 'saving');
+  const muatUlang = () => {
+    if (sessionStorage.getItem('mu_ver_coba') === baru) return; /* sudah dicoba untuk versi ini, jangan berulang */
+    sessionStorage.setItem('mu_ver_coba', baru);
+    location.replace(location.pathname + '?v=' + baru + location.hash);
+  };
+  const cek = async () => {
+    try {
+      if (!baru) { const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; const v = (await r.text()).trim(); if (v && v !== VER) baru = v; }
+      if (baru && !sibuk()) muatUlang();
+    } catch (e) { /* offline: coba lagi nanti */ }
+  };
+  setInterval(cek, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cek(); });
+  setTimeout(cek, 5000);
+})();
