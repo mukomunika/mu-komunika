@@ -213,7 +213,7 @@
       const v = sal[k.id] || 0;
       return `<div class="aset-card" style="--ac:${w.warna}">
         <div class="ac-top"><span class="ac-ic">${w.ic}</span><div class="grow"><b>${esc(k.nama)}</b><span class="ac-tag">${esc(k.tipe === 'qris' ? 'QRIS' : k.tipe === 'edc' ? 'Mesin EDC' : w.nama)}</span></div>
-          ${kelola ? `<button class="btn sm ghost" data-ed="${k.id}" title="Edit akun">✏️</button>` : ''}${owner ? `<button class="btn sm ghost" data-del="${k.id}" title="Hapus akun">🗑️</button>` : ''}</div>
+          ${kelola ? `<button class="ac-ib" data-ed="${k.id}" title="Edit akun / koreksi saldo">${App.ic('edit', 17)}</button><button class="ac-ib del" data-del="${k.id}" title="Hapus akun">${App.ic('trash', 17)}</button>` : ''}</div>
         <div class="ac-lbl">Saldo saat ini</div><div class="ac-val ${v < 0 ? 'neg' : ''}">${rp(v)}</div>
         ${per.length ? `<div class="small muted">${per.map(([o, s]) => `${esc(shortOutlet(o))}: ${rp(s[k.id] || 0)}`).join(' · ')}</div>` : ''}
         ${k.biayaTf ? `<div class="small muted">Admin transfer keluar: ${rp(k.biayaTf)}</div>` : ''}
@@ -233,7 +233,7 @@
       </tbody></table></div><p class="small muted">Saldo dihitung dari tutup kas terakhir + transaksi, pengeluaran & mutasi setelahnya.</p></div>`;
     $$('[data-isi]', el).forEach((bt) => (bt.onclick = () => App.formMutasi(outlet, { dari: 'cash', ke: bt.dataset.isi, title: '⚡ Isi saldo ' + App.kanalNama(bt.dataset.isi), lockKe: true })));
     $$('[data-tarik]', el).forEach((bt) => (bt.onclick = () => App.formMutasi(outlet, { dari: bt.dataset.tarik, ke: 'cash', title: '↗ Tarik dana ' + App.kanalNama(bt.dataset.tarik), lockDari: true })));
-    $$('[data-ed]', el).forEach((bt) => (bt.onclick = () => formAkun(DB.kanal.find((k) => k.id === bt.dataset.ed), el)));
+    $$('[data-ed]', el).forEach((bt) => (bt.onclick = () => formAkun(DB.kanal.find((k) => k.id === bt.dataset.ed), el, outlet)));
     $$('[data-del]', el).forEach((bt) => (bt.onclick = async () => {
       const k = DB.kanal.find((x) => x.id === bt.dataset.del);
       const dipakai = DB.transaksi.some((t) => [t.kanalMasuk, t.kanalKeluar, t.serverId].includes(k.id));
@@ -243,24 +243,50 @@
     if ($('#a-add', el)) $('#a-add', el).onclick = () => formAkun(null, el);
   };
 
-  function formAkun(k, el) {
+  /* Tambah / Edit akun aset digital. Edit: nama, tipe, saldo (koreksi, wajib beri alasan) + pengaturan lanjutan.
+     Koreksi saldo dicatat sebagai mutasi dari/ke "luar toko" berketerangan "Koreksi saldo: …" agar tercatat di riwayat & log. */
+  function formAkun(k, el, outlet = App.outletId()) {
     const isNew = !k;
     k = k || { id: '', nama: '', tipe: 'bank' };
     const tipeOpt = [['bank', 'Rekening bank'], ['ewallet', 'E-wallet'], ['server', 'Server pulsa'], ['qris', 'QRIS'], ['edc', 'Mesin EDC']];
-    App.modal(isNew ? 'Tambah akun aset digital' : 'Edit ' + k.nama, `<div class="grid g2">
-      <label class="f">Nama akun<input id="k-n" value="${esc(k.nama)}" placeholder="mis. BNI, LinkAja, Sagara"></label>
-      <label class="f">Jenis<select id="k-t" ${isNew ? '' : 'disabled'}>${tipeOpt.map(([v, n]) => `<option value="${v}" ${k.tipe === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="f">Admin bank transfer keluar <span class="hint">otomatis jadi potongan di Kasir</span><input id="k-bt" data-money value="${k.biayaTf || ''}" placeholder="mis. 2.500"></label>
-      <label class="f">Potongan uang masuk (tarik tunai / EDC)<input id="k-bm" data-money value="${k.biayaMasuk || ''}" placeholder="0"></label>
-      <label class="f" style="grid-column:1/-1">No. rekening / akun (opsional)<input id="k-no" value="${esc(k.noAkun || '')}"></label></div>
-      <p class="small muted">Biaya admin server pulsa (per e-wallet & PPOB) diatur di Pengaturan → Biaya admin server.</p>`, {
-      foot: '<button class="btn primary" id="k-save">Simpan</button>',
+    /* server pulsa punya pengaturan khusus → tipe tidak bisa ditukar dari / ke server */
+    const tipeBoleh = (v) => isNew || (k.tipe === 'server' ? v === 'server' : v !== 'server');
+    const outs = App.outletsOf(outlet === 'all' ? 'all' : outlet);
+    const saldoDi = (o) => (App.saldoNow(o).saldo[k.id] || 0);
+    const lbl = (t) => `<span class="ea-l">${t}</span>`;
+    App.modal(isNew ? '＋ TAMBAH AKUN' : '✏️ EDIT AKUN', `<div class="ea">
+      <label class="ea-f">${lbl('Nama akun')}<input id="k-n" value="${esc(k.nama)}" placeholder="mis. BNI, LinkAja, Sagara"></label>
+      <label class="ea-f">${lbl('Tipe akun')}<select id="k-t">${tipeOpt.filter(([v]) => tipeBoleh(v)).map(([v, n]) => `<option value="${v}" ${k.tipe === v ? 'selected' : ''}>${n.toUpperCase()}</option>`).join('')}</select></label>
+      ${isNew ? '' : `${outs.length > 1 ? `<label class="ea-f">${lbl('Outlet yang saldonya dikoreksi')}<select id="k-o">${outs.map((o) => `<option value="${o.id}">${esc(o.nama)}</option>`).join('')}</select></label>` : ''}
+      <label class="ea-f">${lbl('Saldo akun (koreksi)')}<input id="k-s" data-money value="${saldoDi(outs[0] ? outs[0].id : outlet)}"></label>
+      <label class="ea-f">${lbl('Alasan koreksi saldo')}<textarea id="k-a" rows="2" placeholder="Contoh: Penyesuaian saldo fisik / salah input sebelumnya"></textarea></label>
+      <div class="ea-w">*Wajib diisi jika saldo diubah</div>`}
+      <details class="ea-adv"${isNew ? ' open' : ''}><summary>Pengaturan lanjutan (biaya admin &amp; no. rekening)</summary><div class="grid g2" style="margin-top:10px">
+        <label class="f">Admin bank transfer keluar <span class="hint">otomatis jadi potongan di Kasir</span><input id="k-bt" data-money value="${k.biayaTf || ''}" placeholder="mis. 2.500"></label>
+        <label class="f">Potongan uang masuk (tarik tunai / EDC)<input id="k-bm" data-money value="${k.biayaMasuk || ''}" placeholder="0"></label>
+        <label class="f" style="grid-column:1/-1">No. rekening / akun (opsional)<input id="k-no" value="${esc(k.noAkun || '')}"></label></div>
+        <p class="small muted">Biaya admin server pulsa (per e-wallet &amp; PPOB) diatur di Pengaturan → Biaya admin server.</p></details>
+      <button class="ea-save" id="k-save">${isNew ? 'SIMPAN AKUN' : 'SIMPAN PERUBAHAN'}</button></div>`, {
       onMount: (m, close) => {
+        m.classList.add('ea-modal');
         App.moneyInputs(m);
+        const oSel = () => ($('#k-o', m) ? $('#k-o', m).value : outs[0] ? outs[0].id : outlet);
+        if ($('#k-o', m)) $('#k-o', m).onchange = () => { const i = $('#k-s', m); i.value = fmtNum(saldoDi(oSel())); };
         $('#k-save', m).onclick = () => {
           const nama = $('#k-n', m).value.trim();
           if (!nama) return toast('Isi nama akun', 'bad');
           const tipe = $('#k-t', m).value;
+          /* koreksi saldo */
+          let koreksi = null;
+          if (!isNew) {
+            const o = oSel(), lama = saldoDi(o), baru = num($('#k-s', m).value), alasan = $('#k-a', m).value.trim();
+            if (Math.round(baru) !== Math.round(lama)) {
+              if (!alasan) { toast('Isi alasan koreksi saldo', 'bad'); $('#k-a', m).focus(); return; }
+              if (!App.saldoNow(o).shift) return toast('Outlet ini belum pernah buka kas laci, saldo belum bisa dikoreksi', 'bad');
+              const d = baru - lama;
+              koreksi = { o, lama, baru, alasan, m: { id: uid(), outletId: o, userId: App.user().id, waktu: new Date().toISOString(), dari: d > 0 ? LUAR : k.id, ke: d > 0 ? k.id : LUAR, nominal: Math.abs(d), biaya: 0, ket: `Koreksi saldo: ${alasan} (${rp(lama)} → ${rp(baru)})`, koreksi: true } };
+            }
+          }
           Object.assign(k, { nama, biayaTf: num($('#k-bt', m).value), biayaMasuk: num($('#k-bm', m).value), noAkun: $('#k-no', m).value.trim() });
           if (isNew) {
             k.tipe = tipe; k.usaha = App.usaha();
@@ -268,8 +294,10 @@
             else k.id = 'k_' + uid();
             const i = DB.kanal.findIndex((x) => x.tipe === 'server');
             if (tipe === 'server' || i < 0) DB.kanal.push(k); else DB.kanal.splice(i, 0, k);
-          }
+          } else k.tipe = tipe;
+          if (koreksi) { DB.mutasiSaldo.push(koreksi.m); App.log('koreksi saldo akun', `${nama} · ${App.outletName(koreksi.o)}: ${rp(koreksi.lama)} → ${rp(koreksi.baru)} · ${koreksi.alasan}`); }
           App.log(isNew ? 'tambah akun aset' : 'edit akun aset', nama); App.save(); close(); App.views.aset(el);
+          toast(koreksi ? `Saldo ${nama} dikoreksi menjadi ${rp(koreksi.baru)}` : 'Akun tersimpan', 'good');
         };
       },
     });

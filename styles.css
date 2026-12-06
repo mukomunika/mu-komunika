@@ -986,3 +986,20 @@ table.t tfoot td { background: var(--surface2); }
 .bp-it { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card, #fff); color: var(--text); cursor: pointer; }
 .bp-it:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, transparent); }
 .bp-it small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+
+/* ===== Aset Digital: ikon edit / hapus di kartu + form Edit Akun ===== */
+.ac-ib { width: 34px; height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; position: relative; z-index: 1; transition: background .15s, color .15s; }
+.ac-ib:hover { background: color-mix(in srgb, var(--ac) 14%, transparent); color: var(--ac); }
+.ac-ib.del:hover { background: color-mix(in srgb, #DC2626 12%, transparent); color: #DC2626; }
+.ea-modal { max-width: 450px; border-radius: 28px; }
+.ea-modal .modal-h h3 { font-size: 19px; font-weight: 900; letter-spacing: .01em; }
+.ea { display: flex; flex-direction: column; gap: 16px; }
+.ea-f { display: flex; flex-direction: column; gap: 8px; }
+.ea-l { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
+.ea-f input, .ea-f select, .ea-f textarea { width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; font-size: 15px; font-weight: 700; background: var(--surface); color: var(--text); font-family: inherit; }
+.ea-f textarea { resize: vertical; min-height: 70px; font-weight: 500; }
+.ea-f input:focus, .ea-f select:focus, .ea-f textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.ea-w { margin-top: -8px; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #E11D48; }
+.ea-adv summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ea-save { margin-top: 4px; width: 100%; border: 0; border-radius: 14px; padding: 15px; background: #F59E0B; color: #111827; font-weight: 900; font-size: 13px; letter-spacing: .12em; cursor: pointer; box-shadow: 0 10px 22px -12px #F59E0B; }
+.ea-save:hover { background: #F2A516; }
