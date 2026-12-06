@@ -59,12 +59,12 @@
   `;
 
   /* ---------- isi dokumen (satu kolom panjang, nanti dipotong per halaman) ---------- */
-  App.rekapHTML = async (list, outlet, d1, d2, filterTxt) => {
+  App.rekapHTML = async (list, outlet, d1, d2, filterTxt, opt = {}) => {
     const logo = await App.logoDataURL(outlet);
     const T = App.tokoInfo(outlet);
     const lap = App.can('laporan'); /* kasir: tanpa modal & laba */
     const trx = list.filter((t) => t.status !== 'batal');
-    const lines = trx.flatMap((t) => App.lines(t).map((l) => ({ ...l, t })));
+    const lines = trx.flatMap((t) => App.lines(t).map((l) => ({ ...l, t }))).filter((l) => !opt.kats || !opt.kats.length || opt.kats.includes(l.kat));
     const nm = (l) => {
       let n = l.nama || l.t.produkNama || menuById(l.t.menu).nama;
       const srv = l.serverId || l.t.serverId; /* PPOB: tampilkan server di belakang nama, seperti "PULSA 5K (SAGARA)" */
@@ -103,7 +103,8 @@
     });
 
     /* 3. Mini ATM / BRILink */
-    const bk = trx.filter((t) => menuById(t.menu).kat === 'admin').sort((a, b) => a.waktu.localeCompare(b.waktu));
+    const bolehKat = (k) => !opt.kats || !opt.kats.length || opt.kats.includes(k);
+    const bk = trx.filter((t) => bolehKat('admin') && menuById(t.menu).kat === 'admin').sort((a, b) => a.waktu.localeCompare(b.waktu));
     if (bk.length) {
       const ket = (t) => {
         const kn = App.kanalNama(App.kanalAsetTrx(t) || t.kanalMasuk || t.kanalKeluar) || '-';
@@ -123,7 +124,7 @@
     }
 
     /* 4. Service HP */
-    const sv = trx.filter((t) => t.menu === 'service');
+    const sv = trx.filter((t) => bolehKat('service') && t.menu === 'service');
     if (sv.length) {
       const om = sum(sv, (t) => t.total), lb = sum(sv, (t) => t.laba);
       omT += om; lbT += lb;
@@ -134,13 +135,14 @@
     }
 
     if (!out) out = '<div class="rk-empty">Tidak ada transaksi pada periode ini.</div>';
+    if (opt.ekstra) out += opt.ekstra;
     const per = tglPanjang(d1) + (d2 && d2 !== d1 ? ' – ' + tglPanjang(d2) : '');
     return `<div class="rk"><style>${CSS}</style>
       <div class="rk-h"><img src="${logo}" alt=""><div><b>${esc(T.nama.toUpperCase())}</b>${T.alamat ? `<span>${esc(T.alamat)}</span>` : ''}${T.hp ? `<span>Telp/WhatsApp: ${esc(T.hp)}</span>` : ''}</div></div>
-      <div class="rk-ti"><b>LAPORAN DOKUMEN RESMI</b><span>Dicetak: <i>${dicetak()}</i></span></div>
+      <div class="rk-ti"><b>${esc(opt.judul || 'LAPORAN DOKUMEN RESMI')}</b><span>Dicetak: <i>${dicetak()}</i></span></div>
       ${out}
       <div class="rk-sum"><div class="l"><b>RINGKASAN TOTAL TRANSAKSI</b><span>Periode: ${per} · Filter: ${esc(filterTxt || 'Semua transaksi')}</span><span>${trx.length} transaksi${list.length - trx.length ? ` · ${list.length - trx.length} dibatalkan (tidak dihitung)` : ''}</span></div>
-        <div class="r"><div class="om">TOTAL OMSET: <em>${R(omT)}</em></div>${lap ? `<div class="md">Total Modal: <b>${R(omT - lbT)}</b></div><div class="lbt">TOTAL LABA / MARGIN: ${L$(lbT)}</div>` : ''}</div></div></div>`;
+        <div class="r"><div class="om">TOTAL OMSET: <em>${R(omT)}</em></div>${lap ? `<div class="md">Total Modal: <b>${R(omT - lbT)}</b></div><div class="lbt">TOTAL LABA / MARGIN: ${L$(lbT)}</div>` : ''}</div></div>${opt.penutup || ''}</div>`;
   };
 
   /* ---------- susun halaman A4: baris tabel tidak terpotong, judul kolom diulang ---------- */
@@ -225,15 +227,18 @@
   }
 
   /* ---------- tombol di Riwayat Transaksi: PRATINJAU dulu, lalu Cetak / Simpan PDF ---------- */
-  App.unduhRekapPDF = async (list, outlet, d1, d2, filterTxt) => {
-    const nama = App.namaRekap(d1, d2);
-    const ld = App.modal('Rekap Transaksi', '<p class="muted">⏳ Menyusun laporan…</p>');
+  App.unduhRekapPDF = (list, outlet, d1, d2, filterTxt) =>
+    App.pratinjauRekap(() => App.rekapHTML(list, outlet, d1, d2, filterTxt), outlet, d1, d2, App.namaRekap(d1, d2), 'Rekap Transaksi');
+
+  /* pratinjau umum (Riwayat Transaksi & Laporan Penjualan): lihat rekap dulu → Simpan PDF / Cetak */
+  App.pratinjauRekap = async (buatHTML, outlet, d1, d2, nama, judulDasar) => {
+    const ld = App.modal(judulDasar, '<p class="muted">⏳ Menyusun laporan…</p>');
     let H;
-    try { const html = await App.rekapHTML(list, outlet, d1, d2, filterTxt); H = await buatHalaman(html, outlet, nama); }
+    try { const html = await buatHTML(); H = await buatHalaman(html, outlet, nama); }
     catch (e) { ld.close(); console.error(e); return toast('Gagal menyusun rekap: ' + e.message, 'bad'); }
     ld.close();
     const per = (d) => { const x = new Date(d + 'T12:00:00'); return `${HARI[x.getDay()]}, ${pad(x.getDate())} ${BULAN[x.getMonth()]} ${x.getFullYear()}`; };
-    const judul = `Rekap Transaksi (${per(d1)}${d2 && d2 !== d1 ? ' – ' + per(d2) : ''})`;
+    const judul = `${judulDasar} (${per(d1)}${d2 && d2 !== d1 ? ' – ' + per(d2) : ''})`;
     const ov = document.createElement('div');
     ov.className = 'rkv';
     ov.innerHTML = `<style>
