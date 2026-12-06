@@ -182,6 +182,109 @@
     return pages;
   }
 
+  /* ---------- LAPORAN PENJUALAN (format laporan lama: ringkasan, grafik, rincian per kategori) ----------
+     isi memakai kelas tampilan aplikasi (styles.css); kotak .kat-sec / .tbl-wrap boleh terpotong antar halaman,
+     tabel dipotong per baris dengan judul kolom diulang, judul bagian ikut pindah bersama baris pertamanya. */
+  App.CSS_LAP = `
+  .rkL{--surface:#fff;--surface2:#F3F4F6;--border:#D1D5DB;--text:#111827;--muted:#6B7280;color:#111827;font-size:11px;line-height:1.35}
+  .rk.rkL{width:${PW}px;background:#fff;font-family:var(--font-h, "Segoe UI", system-ui, sans-serif)}
+  .rkL *{box-sizing:border-box}
+  .rkL .rk-pg{width:${PW}px;height:${PH}px;padding:34px 36px;background:#fff;overflow:hidden;position:relative}
+  .rkL .rk-foot{position:absolute;left:36px;right:36px;bottom:14px;display:flex;justify-content:space-between;font-size:8px;color:#9CA3AF}
+  .rkL h3{font-size:13px;margin:12px 0 6px}
+  .rkL .rkL-h{display:flex;gap:12px;align-items:center;padding-bottom:9px;border-bottom:2px solid #111827;margin-bottom:8px}
+  .rkL .rkL-h img{width:52px;height:52px;object-fit:contain;border-radius:6px}
+  .rkL .rkL-h b{display:block;font-size:14px;font-weight:900}
+  .rkL .rkL-h span{display:block;font-size:10px;color:#4B5563;margin-top:2px}
+  .rkL .rkL-s{font-size:11px;margin:6px 0 4px}
+  .rkL .tbl-wrap{max-height:none!important;overflow:visible!important;box-shadow:none;border-radius:6px}
+  .rkL table.t th{position:static;padding:5px 6px;font-size:8.5px;letter-spacing:.03em;background:#F3F4F6}
+  .rkL table.t td{padding:4px 6px;font-size:9.5px}
+  .rkL table.t tr:hover td{background:transparent}
+  .rkL table.t td:first-child,.rkL table.t td.num,.rkL table.t th.num{white-space:nowrap}
+  .rkL .kat-sec{margin-top:10px;padding:8px 10px;border-radius:8px}
+  .rkL .kat-sec-h{margin-bottom:6px}
+  .rkL .stat{padding:8px 10px}.rkL .stat .val{font-size:14px}
+  .rkL .rkL-f{font-size:9px;color:#6B7280;margin-top:12px}
+  .rkL *{-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+
+  function susunDok(src, host, footTxt) {
+    const pages = [];
+    const H = PH - 38 - 40;
+    let chain; /* chain[0] = isi halaman, chain[i] = salinan wadah ke-i */
+    const buka = (path) => {
+      const pg = document.createElement('div'); pg.className = 'rk-pg';
+      const body = document.createElement('div'); pg.appendChild(body); host.appendChild(pg); pages.push(pg);
+      chain = [body]; path.forEach((a) => { const c = a.cloneNode(false); chain[chain.length - 1].appendChild(c); chain.push(c); });
+    };
+    const penuh = () => chain[0].offsetHeight > H;
+    const pecah = (el) => el.matches('.kat-sec,.tbl-wrap');
+    const judul = (el) => /^H[1-6]$/.test(el.tagName) || el.matches('.kat-sec-h,[data-kw]');
+    const cur = () => chain[chain.length - 1];
+    /* pindah ke halaman baru; bila tabel belum berisi baris, judul-judul di atasnya ikut pindah */
+    const pindah = (path, kosong) => {
+      const bawa = [];
+      if (kosong) {
+        let d = chain.length - 1;
+        for (;;) {
+          const x = chain[d];
+          while (x.lastElementChild && judul(x.lastElementChild)) { const j = x.lastElementChild; x.removeChild(j); bawa.unshift({ d, j }); }
+          if (d === 0 || x.children.length) break;
+          x.remove(); d--;
+        }
+      }
+      buka(path);
+      bawa.forEach(({ d, j }) => (chain[d] || cur()).insertBefore(j, chain[d + 1] && chain[d + 1].parentNode === chain[d] ? chain[d + 1] : null));
+    };
+    const tabel = (el, path) => {
+      const head = el.tHead, foot = el.tFoot, rows = [...el.tBodies].flatMap((b) => [...b.rows]);
+      let t, tb;
+      /* lebar kolom diukur dari tabel utuh lalu dikunci, agar potongan di tiap halaman sama lebar & tinggi baris tidak berubah */
+      const utuh = el.cloneNode(true); cur().appendChild(utuh);
+      const ws = head && head.rows[0] ? [...utuh.tHead.rows[0].cells].map((c) => c.getBoundingClientRect().width) : [];
+      utuh.remove();
+      const mulai = () => {
+        t = el.cloneNode(false);
+        if (head) { const h = head.cloneNode(true); if (ws.length) { t.style.tableLayout = 'fixed'; [...h.rows[0].cells].forEach((c, i) => (c.style.width = ws[i] + 'px')); } t.appendChild(h); }
+        tb = document.createElement('tbody'); t.appendChild(tb); cur().appendChild(t);
+      };
+      mulai();
+      const ganti = () => { const kosong = !tb.rows.length; if (kosong) t.remove(); pindah(path, kosong); mulai(); };
+      rows.forEach((r) => {
+        const c = r.cloneNode(true); tb.appendChild(c);
+        if (!penuh()) return;
+        tb.removeChild(c);
+        if (!tb.rows.length && chain[0].children.length <= 1 && chain[0].firstElementChild && chain[0].firstElementChild.contains(t)) { tb.appendChild(c); return; } /* baris lebih tinggi dari halaman */
+        ganti(); tb.appendChild(c);
+      });
+      if (foot) {
+        const f = foot.cloneNode(true); t.appendChild(f);
+        if (penuh() && tb.rows.length > 1) { const sisa = []; while (penuh() && tb.rows.length > 1) { const last = tb.lastElementChild; last.remove(); sisa.unshift(last); } f.remove(); ganti(); sisa.forEach((x) => tb.appendChild(x)); t.appendChild(f); }
+      }
+    };
+    const taruh = (el, path) => {
+      if (el.tagName === 'STYLE') return;
+      if (el.tagName === 'TABLE') return tabel(el, path);
+      if (pecah(el)) {
+        const c = el.cloneNode(false); cur().appendChild(c); chain.push(c);
+        [...el.children].forEach((ch) => taruh(ch, [...path, el]));
+        chain.pop();
+        return;
+      }
+      const c = el.cloneNode(true); cur().appendChild(c);
+      if (penuh() && chain[0].children.length > 1) {
+        c.remove();
+        /* judul tepat di atasnya ikut pindah */
+        const bawa = []; while (cur().lastElementChild && judul(cur().lastElementChild)) { bawa.unshift(cur().lastElementChild); cur().lastElementChild.remove(); }
+        buka(path); bawa.forEach((b) => cur().appendChild(b)); cur().appendChild(c);
+      }
+    };
+    buka([]);
+    [...src.children].forEach((el) => taruh(el, []));
+    pages.forEach((p, i) => { const f = document.createElement('div'); f.className = 'rk-foot'; f.innerHTML = `<span>${esc(footTxt)}</span><span>Halaman ${i + 1} dari ${pages.length}</span>`; p.appendChild(f); });
+    return pages;
+  }
+
   /* ---------- susun halaman di luar layar (dipakai pratinjau, PDF & cetak) ---------- */
   async function buatHalaman(html, outlet, nama) {
     const host = document.createElement('div');
@@ -190,11 +293,27 @@
     document.body.appendChild(host);
     const src = host.firstElementChild;
     await Promise.all([...src.querySelectorAll('img')].map((im) => (im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; }))));
-    const wrap = document.createElement('div'); wrap.className = 'rk'; wrap.appendChild(src.querySelector('style').cloneNode(true));
+    /* tunggu huruf (mis. angka JetBrains Mono) selesai dimuat agar tinggi baris yang diukur sama dengan hasil akhir */
+    void host.offsetHeight; if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+    const wrap = document.createElement('div'); wrap.className = src.className || 'rk'; src.querySelectorAll(':scope > style').forEach((st) => wrap.appendChild(st.cloneNode(true)));
     host.appendChild(wrap);
-    const pages = susunHalaman(src, wrap, `${App.tokoInfo(outlet).nama} · ${nama}`);
+    const pages = (src.classList.contains('rkL') ? susunDok : susunHalaman)(src, wrap, `${App.tokoInfo(outlet).nama} · ${nama}`);
     src.remove();
     return { host, wrap, pages };
+  }
+  /* html2canvas belum mengenal warna color(srgb …) hasil color-mix() di styles.css → ubah ke rgba() pada salinan */
+  const PROP_W = ['color', 'background-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'outline-color', 'text-decoration-color', 'fill', 'stroke'];
+  const keRGB = (v) => v.replace(/color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)(?:\s*\/\s*([\d.e+-]+%?))?\)/g, (m, r, g, b, a) => {
+    const al = a == null ? 1 : a.endsWith('%') ? parseFloat(a) / 100 : +a;
+    return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${al})`;
+  });
+  function warnaAman(doc) {
+    const win = doc.defaultView;
+    doc.querySelectorAll('.rk-pg, .rk-pg *').forEach((el) => {
+      const cs = win.getComputedStyle(el);
+      PROP_W.forEach((p) => { const v = cs.getPropertyValue(p); if (v && v.includes('color(')) el.style.setProperty(p, keRGB(v), 'important'); });
+      ['background-image', 'box-shadow'].forEach((p) => { const v = cs.getPropertyValue(p); if (v && v.includes('color(')) el.style.setProperty(p, p === 'box-shadow' ? 'none' : keRGB(v), 'important'); });
+    });
   }
   async function simpanPDF(pages, nama) {
     await libs();
@@ -202,7 +321,7 @@
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     pdf.setProperties({ title: nama, creator: 'MU Komunika ERP' });
     for (let i = 0; i < pages.length; i++) {
-      const cv = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW });
+      const cv = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW, onclone: warnaAman });
       if (i) pdf.addPage();
       pdf.addImage(cv.toDataURL('image/jpeg', 0.7), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     }
@@ -216,14 +335,14 @@
     document.body.appendChild(f);
     const d = f.contentDocument;
     d.open();
-    d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nama)}</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}.rk-pg{page-break-after:always;break-after:page;width:210mm!important;height:297mm!important}.rk-pg:last-child{page-break-after:auto;break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${wrap.outerHTML}</body></html>`);
+    d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nama)}</title><link rel="stylesheet" href="${location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '')}styles.css?v=${window.MU_VER || ''}"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}.rk-pg{page-break-after:always;break-after:page;width:210mm!important;height:297mm!important}.rk-pg:last-child{page-break-after:auto;break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${wrap.outerHTML}</body></html>`);
     d.close();
     const judulLama = document.title;
     document.title = nama;
     setTimeout(() => {
       try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Gagal membuka jendela cetak', 'bad'); }
       setTimeout(() => { document.title = judulLama; f.remove(); }, 1500);
-    }, 400);
+    }, 900);
   }
 
   /* ---------- tombol di Riwayat Transaksi: PRATINJAU dulu, lalu Cetak / Simpan PDF ---------- */

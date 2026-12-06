@@ -285,21 +285,17 @@
     $$('[data-tab]', el).forEach((c) => (c.onclick = () => { F.tab = c.dataset.tab; App.views.laporan(el); }));
     if ($('#f-reset', el)) $('#f-reset', el).onclick = () => { F.kats = []; F.menus = []; F.kasir = ''; F.kanal = ''; App.views.laporan(el); };
     $('#x-csv', el).onclick = () => exportCSV(R);
-    /* PDF: pratinjau rekap dulu (format sama dengan Riwayat Transaksi), lalu Simpan PDF / Cetak */
+    /* PDF: isi & format laporan seperti sebelumnya (tab yang sedang dibuka), dipratinjau dulu lalu Simpan PDF / Cetak */
+    const tabNama = { harian: 'LAPORAN HARIAN & PER KATEGORI', aset: 'LAPORAN BANK, E-WALLET & SERVER PULSA', detail: 'RIWAYAT TRANSAKSI' }[F.tab] || 'LAPORAN PENJUALAN';
     $('#x-print', el).onclick = () => {
-      const filterTxt = [F.kasir ? 'Kasir: ' + App.userName(F.kasir) : '', F.kanal ? 'Kanal: ' + App.kanalNama(F.kanal) : '', F.kats.length ? 'Kategori: ' + F.kats.map(katNama).join(', ') : '', F.menus.length ? 'Menu: ' + F.menus.map((m) => menuById(m).nama).join(', ') : ''].filter(Boolean).join(' · ') || 'Semua transaksi';
-      let ekstra = '';
-      if (owner) {
-        const pg = {}; R.peng.forEach((p) => { pg[p.kategori] = (pg[p.kategori] || 0) + p.nominal; });
-        const ks = Object.keys(pg).sort((x, y) => pg[y] - pg[x]);
-        ekstra += `<div class="rk-tab slate" data-kw>PENGELUARAN OPERASIONAL</div>
-          <table class="rk-t"><thead><tr><th>Kategori pengeluaran</th><th class="c" style="width:90px">Jumlah</th><th class="n" style="width:150px">Total</th></tr></thead><tbody>
-          ${ks.map((k) => `<tr><td>${esc(k)}${OPEX_EXCL.includes(k) ? ' (bukan opex)' : ''}</td><td class="c">${R.peng.filter((p) => p.kategori === k).length}</td><td class="n">${rp(pg[k])}</td></tr>`).join('') || '<tr><td colspan="3" class="m">Tidak ada pengeluaran.</td></tr>'}
-          <tr class="tot"><td>TOTAL PENGELUARAN OPERASIONAL</td><td class="c">-</td><td class="n">${rp(opex)}</td></tr></tbody></table>`;
-      }
-      const penutup = owner && !filtered ? `<div class="rk-sum"><div class="l"><b>LABA BERSIH</b><span>Laba kotor ${rp(laba)} − pengeluaran operasional ${rp(opex)} − beban gaji ${rp(gaji)}</span></div><div class="r"><div class="lbt" style="font-size:14px">${rp(laba - opex - gaji)}</div></div></div>` : '';
+      const isi = F.tab === 'harian' ? $('#rep', el).innerHTML : $('#rep', el).innerHTML.replace(/<div class="bars"[\s\S]*?<\/div><div class="bar-x">[\s\S]*?<\/div>/, '');
+      const html = `<div class="rk rkL"><style>${App.CSS_LAP}</style>
+        <div class="rkL-h"><img src="${App.logoOf(F.outlet)}" alt=""><div><b>${tabNama} — ${esc(App.outletName(F.outlet).toUpperCase())}</b><span>${fmtTgl(F.d1)} – ${fmtTgl(F.d2)}${F.kats.length ? ' · Kategori: ' + F.kats.map(katNama).join(', ') : ''}${F.menus.length ? ' · Menu: ' + F.menus.map((m) => menuById(m).nama).join(', ') : ''}${F.kasir ? ' · Kasir: ' + esc(App.userName(F.kasir)) : ''}${F.kanal ? ' · Kanal: ' + esc(App.kanalNama(F.kanal)) : ''}</span></div></div>
+        <p class="rkL-s">Transaksi: <b>${fmtNum(R.trx.length)}</b> · Nilai: <b>${rp(omzet)}</b> · Laba (net): <b>${rp(laba)}</b> · Pengeluaran: <b>${rp(opex)}</b>${owner && !filtered ? ` · Beban gaji: <b>${rp(gaji)}</b> · Laba bersih: <b>${rp(laba - opex - gaji)}</b>` : ''}</p>
+        ${isi}
+        <p class="rkL-f">Dicetak ${fmtTglJam(new Date().toISOString())} oleh ${esc(App.user().nama)}</p></div>`;
       const nama = `Laporan_Penjualan_${F.d1}${F.d2 !== F.d1 ? '_sd_' + F.d2 : ''}`;
-      App.pratinjauRekap(() => App.rekapHTML(R.trx, F.outlet, F.d1, F.d2, filterTxt, { judul: 'LAPORAN PENJUALAN', kats: F.kats, ekstra, penutup }), F.outlet, F.d1, F.d2, nama, 'Laporan Penjualan');
+      App.pratinjauRekap(async () => html, F.outlet, F.d1, F.d2, nama, 'Laporan Penjualan');
     };
   };
 
