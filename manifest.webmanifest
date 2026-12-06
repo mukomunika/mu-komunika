@@ -1,0 +1,16 @@
+{
+  "name": "MU Komunika ERP",
+  "short_name": "MU Komunika",
+  "description": "Sistem ERP Toko MU Komunika · Buy More, Save More",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1E40AF",
+  "lang": "id",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
