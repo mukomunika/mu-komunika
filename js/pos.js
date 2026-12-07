@@ -311,6 +311,16 @@
     [/digipos/, '#E60012'], [/kuota/, '#7C3AED'], [/propana/, '#0EA5E9'], [/sagara/, '#0D9488'], [/sinergi/, '#9333EA'], [/rita/, '#DB2777'],
   ];
   const warnaAkun = (nama, grup) => { const n = String(nama).toLowerCase(); const w = WARNA_BANK.find(([re]) => re.test(n)); if (w) return w[1]; const g = { bank: '#2563EB', ewallet: '#16A34A', server: '#EA8A0C' }[grup]; if (g) return g; let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 42%)`; };
+  /* lambang asli bank (hanya untuk rekening bank): diambil dari ikon situs resmi masing-masing bank.
+     Bila gagal dimuat (offline), otomatis kembali ke kotak inisial berwarna. EDC & QRIS tetap inisial. */
+  const DOMAIN_BANK = [
+    [/\bbca\b/, 'bca.co.id'], [/\bbri\b/, 'bri.co.id'], [/mandiri/, 'bankmandiri.co.id'], [/\bbni\b/, 'bni.co.id'], [/\bbsi\b|syariah indonesia/, 'bankbsi.co.id'],
+    [/\bbtn\b/, 'btn.co.id'], [/cimb/, 'cimb.com'], [/permata/, 'permatabank.com'], [/danamon/, 'danamon.co.id'], [/allo/, 'allobank.com'],
+    [/seabank|sea bank/, 'seabank.co.id'], [/jago/, 'jago.com'], [/\bmega\b/, 'bankmega.com'], [/\bblu\b/, 'blubybcadigital.id'], [/jenius|btpn/, 'jenius.com'],
+    [/ocbc/, 'ocbc.id'], [/panin/, 'panin.co.id'], [/\bbjb\b/, 'bankbjb.co.id'], [/muamalat/, 'bankmuamalat.co.id'], [/neo/, 'bankneocommerce.co.id'],
+    [/raya/, 'bankraya.co.id'], [/\bdki\b/, 'bankdki.co.id'], [/maybank/, 'maybank.co.id'], [/uob/, 'uob.co.id'], [/krom/, 'krom.id'], [/superbank/, 'superbank.id'],
+  ];
+  const logoBank = (nama) => { const n = String(nama).toLowerCase(); if (/^\s*(edc|qris)\b/.test(n)) return ''; const d = DOMAIN_BANK.find(([re]) => re.test(n)); return d ? `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d[1]}` : ''; };
   const inisial = (nama) => { const w = String(nama).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return '?'; if (w[0].length <= 4 && /^[A-Z0-9]+$/.test(w[0])) return w[0]; return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
   const grupDari = (label) => { const l = String(label || '').toLowerCase(); return /e-?wallet|📱/.test(l) ? 'ewallet' : /server|🖧/.test(l) ? 'server' : /bank|🏦/.test(l) ? 'bank' : ''; };
   const GRUP_IC = { bank: 'bank', ewallet: 'wallet', server: 'server' };
@@ -331,7 +341,13 @@
       });
       return out;
     };
-    const ava = (it, big) => `<span class="pk-ava ${big ? 'big' : ''}" style="--c:${warnaAkun(it.nama, it.g)}">${esc(inisial(it.nama))}</span>`;
+    const ava = (it, big) => {
+      const c = warnaAkun(it.nama, it.g), ini = esc(inisial(it.nama));
+      const url = it.g === 'bank' ? logoBank(it.nama) : '';
+      return url
+        ? `<span class="pk-ava logo ${big ? 'big' : ''}" style="--c:${c}"><img src="${url}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('gagal')" onload="if(this.naturalWidth<=16)this.parentNode.classList.add('gagal')"><em>${ini}</em></span>`
+        : `<span class="pk-ava ${big ? 'big' : ''}" style="--c:${c}">${ini}</span>`;
+    };
     const paint = () => {
       const it = items().find((x) => x.v === sel.value);
       btn.innerHTML = it

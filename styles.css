@@ -1052,3 +1052,11 @@ table.t tfoot td { background: var(--surface2); }
 .cp-go { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .btn.cp-ok { background: #18A974; border-color: #18A974; color: #fff; font-weight: 800; letter-spacing: .05em; padding: 11px 18px; border-radius: 12px; }
 .btn.cp-ok:hover { background: #12915F; }
+
+/* lambang asli bank di pemilih akun */
+.pk-ava.logo { background: #fff; border: 1px solid var(--border); box-shadow: 0 3px 8px -5px rgba(0,0,0,.35); padding: 4px; overflow: hidden; }
+.pk-ava.logo img { width: 100%; height: 100%; object-fit: contain; border-radius: 4px; display: block; }
+.pk-ava.logo em { display: none; font-style: normal; }
+.pk-ava.logo.gagal { background: var(--c); border-color: transparent; padding: 0; }
+.pk-ava.logo.gagal img { display: none; }
+.pk-ava.logo.gagal em { display: inline; }
