@@ -322,6 +322,17 @@
   ];
   /* QRIS Bank Mega memakai lambang aplikasi M-Smile (ikon resmi di Google Play) */
   const LOGO_MSMILE = 'https://play-lh.googleusercontent.com/8TyHFRYE-D6lg1nRSQt2sULHY2BHwYVwFGrU4SKtgiMkoInP6Y5jcx1uPa6FKtxaIDrrZXtXtNMiS19WCDxoTQ=s128';
+  /* lambang e-wallet: ikon resmi aplikasinya di Google Play (cadangan: ikon situs resminya) */
+  const PLAY = (k) => `https://play-lh.googleusercontent.com/${k}=s128`;
+  const FAV = (d) => `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d}`;
+  const LOGO_EWALLET = [
+    [/dana/, PLAY('3pjYaXJAV8Q05NwQbvsGCnkflnR8Sh_5xLoj92Uq5ptmnn2nbfp0WrCzKPPyI3eYpMz1f8mxd-RWm-1NrWzhPQ'), FAV('dana.id')],
+    [/gopay|gojek/, PLAY('pcsb/AEecphZOZVlh3zwghq4A0ohluyrXCSZmepoVkOQZwUwKMVWJML0eO0inWkcdw6v4dDN_xMr9MNC-mNBLDmsu5DZGI4PbU3bRU0Lf'), FAV('gopay.co.id')],
+    [/\bovo\b/, PLAY('0XYmd1gzDUNsADj-RjCeaUF_Zr1kvAhhE8k7cUoXd-5sFRzC9lYMcf6pPh5sEZJb12m_89ZZ-u0xnYbONAfA'), FAV('ovo.id')],
+    [/shopee/, PLAY('pcsb/AEecphZ1SkuPWL2xdMiUlNU2b1CxVpb3KQJp8vVLFuu6h6YDbPsm_wchwu4tnOIuyaj_mSJhrtzmPulFi9ruPqnnjJnAdMmSawg'), FAV('shopeepay.co.id')],
+    [/linkaja|link aja/, PLAY('JVSLi2Jl1coXG1lRELydI3RlALoqL9QrrHDy6-_0BoF-KTzpsTy4r6P8206iDkn2S5tqEKBstY8zUYHbAlYmJg'), FAV('linkaja.id')],
+  ];
+  const logoEwallet = (nama) => { const n = String(nama).toLowerCase(); const x = LOGO_EWALLET.find(([re]) => re.test(n)); return x ? [x[1], x[2]] : ['']; };
   const logoBank = (nama) => { const n = String(nama).toLowerCase(); if (/qris|m-?smile/.test(n) && /mega|m-?smile/.test(n)) return LOGO_MSMILE; if (/^\s*(edc|qris)\b/.test(n)) return ''; const d = DOMAIN_BANK.find(([re]) => re.test(n)); return d ? `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d[1]}` : ''; };
   const inisial = (nama) => { const w = String(nama).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return '?'; if (w[0].length <= 4 && /^[A-Z0-9]+$/.test(w[0])) return w[0]; return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
   const grupDari = (label) => { const l = String(label || '').toLowerCase(); return /e-?wallet|📱/.test(l) ? 'ewallet' : /server|🖧/.test(l) ? 'server' : /bank|🏦/.test(l) ? 'bank' : ''; };
@@ -345,9 +356,11 @@
     };
     const ava = (it, big) => {
       const c = warnaAkun(it.nama, it.g), ini = esc(inisial(it.nama));
-      const url = it.g === 'bank' ? logoBank(it.nama) : '';
+      const [url, alt] = it.g === 'bank' ? [logoBank(it.nama), ''] : it.g === 'ewallet' ? logoEwallet(it.nama) : [''];
+      /* gagal / ikon kosong → coba sumber cadangan (data-alt), lalu kembali ke kotak inisial */
+      const gagal = "if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}else this.parentNode.classList.add('gagal')";
       return url
-        ? `<span class="pk-ava logo ${big ? 'big' : ''}" style="--c:${c}"><img src="${url}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('gagal')" onload="if(this.naturalWidth<=16)this.parentNode.classList.add('gagal')"><em>${ini}</em></span>`
+        ? `<span class="pk-ava logo ${big ? 'big' : ''}" style="--c:${c}"><img src="${url}" data-alt="${alt || ''}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="${gagal}" onload="if(this.naturalWidth<=16){${gagal}}"><em>${ini}</em></span>`
         : `<span class="pk-ava ${big ? 'big' : ''}" style="--c:${c}">${ini}</span>`;
     };
     const paint = () => {
