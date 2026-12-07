@@ -333,6 +333,16 @@
     [/linkaja|link aja/, PLAY('JVSLi2Jl1coXG1lRELydI3RlALoqL9QrrHDy6-_0BoF-KTzpsTy4r6P8206iDkn2S5tqEKBstY8zUYHbAlYmJg'), FAV('linkaja.id')],
   ];
   const logoEwallet = (nama) => { const n = String(nama).toLowerCase(); const x = LOGO_EWALLET.find(([re]) => re.test(n)); return x ? [x[1], x[2]] : ['']; };
+  /* lambang server pulsa: ikon aplikasi masing-masing di Google Play */
+  const LOGO_SERVER = [
+    [/digipos/, PLAY('Mcw-8mdZ6hVUYSSzXHiQVTN5FYqHmL96n0_onp1YSpNtI4Swtn7DZQFgy3Qh6UAcMEnRXH-eO8VmOkBDdYOuFA')], /* DigiPOS Aja! (Telkomsel) */
+    [/order ?kuota/, PLAY('I4MeSoQHn2iEaP4SMMIFRM6niTU4vIy2iBCWUmrSvp1o6riglTNlczhPs3cI0uSsXGyZ74uUjrr_EqQ-9rffGQ')], /* Orderkuota */
+    [/propana/, PLAY('vncH0W1YeWvBWMVp4V7my2o_kpDd9L64QjyVDP8AZA80Jjsoy9E-xFqSVwV63hze1kKVulr7vPEO7KKuHXmw')], /* Propana */
+    [/\brita\b/, PLAY('7vdwgFvxT89ccr4H-4aqHhBSuC5LJlCY3pk-9NuMQva3O4NwjmhDCcgLYwK3Bf0_ZCPUEZx1RwWM8SgormFjXw')], /* RITA: Retailer Tri */
+    [/sagara/, PLAY('99nAf_wBXXQpA5VwrRjzRgCdk8jOADqPc0BiU97mxrEEywDchu1rWndaQVuM0Uo0-Fhp0wliuOfBm7rGct-fRA')], /* Sagara Mobile */
+    [/sinergi/, PLAY('niZEXHVhi1eG7PKj4zOH2GXFDelfgff2v5VcYcq20Lx5uEpl_hUh6SbHOgiqU9fsztKF9Yq_sv4os7WJINkB3mk')], /* Sinergi Reload */
+  ];
+  const logoServer = (nama) => { const n = String(nama).toLowerCase(); const x = LOGO_SERVER.find(([re]) => re.test(n)); return x ? [x[1], ''] : ['']; };
   const logoBank = (nama) => { const n = String(nama).toLowerCase(); if (/qris|m-?smile/.test(n) && /mega|m-?smile/.test(n)) return LOGO_MSMILE; if (/^\s*(edc|qris)\b/.test(n)) return ''; const d = DOMAIN_BANK.find(([re]) => re.test(n)); return d ? `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d[1]}` : ''; };
   const inisial = (nama) => { const w = String(nama).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return '?'; if (w[0].length <= 4 && /^[A-Z0-9]+$/.test(w[0])) return w[0]; return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
   const grupDari = (label) => { const l = String(label || '').toLowerCase(); return /e-?wallet|📱/.test(l) ? 'ewallet' : /server|🖧/.test(l) ? 'server' : /bank|🏦/.test(l) ? 'bank' : ''; };
@@ -356,7 +366,7 @@
     };
     const ava = (it, big) => {
       const c = warnaAkun(it.nama, it.g), ini = esc(inisial(it.nama));
-      const [url, alt] = it.g === 'bank' ? [logoBank(it.nama), ''] : it.g === 'ewallet' ? logoEwallet(it.nama) : [''];
+      const [url, alt] = it.g === 'bank' ? [logoBank(it.nama), ''] : it.g === 'ewallet' ? logoEwallet(it.nama) : it.g === 'server' ? logoServer(it.nama) : [''];
       /* gagal / ikon kosong → coba sumber cadangan (data-alt), lalu kembali ke kotak inisial */
       const gagal = "if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}else this.parentNode.classList.add('gagal')";
       return url
