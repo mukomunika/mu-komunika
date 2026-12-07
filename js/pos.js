@@ -366,7 +366,10 @@
     };
     const ava = (it, big) => {
       const c = warnaAkun(it.nama, it.g), ini = esc(inisial(it.nama));
-      const [url, alt] = it.g === 'bank' ? [logoBank(it.nama), ''] : it.g === 'ewallet' ? logoEwallet(it.nama) : it.g === 'server' ? logoServer(it.nama) : [''];
+      /* grup tanpa jenis (mis. "Akun di Aset Digital" di Bank tujuan): cari jenis akunnya dari nama */
+      let g = it.g;
+      if (!g) { const k = App.kanalAktif().find((x) => String(x.nama).trim().toLowerCase() === it.nama.trim().toLowerCase()); g = k ? App.grupKanal(k) : ''; }
+      const [url, alt] = g === 'bank' ? [logoBank(it.nama), ''] : g === 'ewallet' ? logoEwallet(it.nama) : g === 'server' ? logoServer(it.nama) : [''];
       /* gagal / ikon kosong → coba sumber cadangan (data-alt), lalu kembali ke kotak inisial */
       const gagal = "if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}else this.parentNode.classList.add('gagal')";
       return url
