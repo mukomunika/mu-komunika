@@ -340,7 +340,7 @@
     [/propana/, PLAY('vncH0W1YeWvBWMVp4V7my2o_kpDd9L64QjyVDP8AZA80Jjsoy9E-xFqSVwV63hze1kKVulr7vPEO7KKuHXmw')], /* Propana */
     [/\brita\b/, PLAY('7vdwgFvxT89ccr4H-4aqHhBSuC5LJlCY3pk-9NuMQva3O4NwjmhDCcgLYwK3Bf0_ZCPUEZx1RwWM8SgormFjXw')], /* RITA: Retailer Tri */
     [/sagara/, PLAY('99nAf_wBXXQpA5VwrRjzRgCdk8jOADqPc0BiU97mxrEEywDchu1rWndaQVuM0Uo0-Fhp0wliuOfBm7rGct-fRA')], /* Sagara Mobile */
-    [/sinergi/, PLAY('niZEXHVhi1eG7PKj4zOH2GXFDelfgff2v5VcYcq20Lx5uEpl_hUh6SbHOgiqU9fsztKF9Yq_sv4os7WJINkB3mk')], /* Sinergi Reload */
+    [/sinergi/, 'assets/logo-sinergi.png'], /* Sinergi: ikon aplikasi dari foto HP toko */
   ];
   const logoServer = (nama) => { const n = String(nama).toLowerCase(); const x = LOGO_SERVER.find(([re]) => re.test(n)); return x ? [x[1], ''] : ['']; };
   const logoBank = (nama) => { const n = String(nama).toLowerCase(); if (/qris|m-?smile/.test(n) && /mega|m-?smile/.test(n)) return LOGO_MSMILE; if (/^\s*(edc|qris)\b/.test(n)) return ''; const d = DOMAIN_BANK.find(([re]) => re.test(n)); return d ? `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d[1]}` : ''; };
