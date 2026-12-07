@@ -1003,3 +1003,52 @@ table.t tfoot td { background: var(--surface2); }
 .ea-adv summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); }
 .ea-save { margin-top: 4px; width: 100%; border: 0; border-radius: 14px; padding: 15px; background: #F59E0B; color: #111827; font-weight: 900; font-size: 13px; letter-spacing: .12em; cursor: pointer; box-shadow: 0 10px 22px -12px #F59E0B; }
 .ea-save:hover { background: #F2A516; }
+
+/* ===== Pemilih bank / akun (BRILink) ===== */
+.bk-in.pk-host { position: relative; padding: 0; background: none; border: 0; }
+.bk-in.pk-host > select, .bk-in.pk-host > .ic, .bk-in.pk-host > svg { display: none; }
+.pk-btn { width: 100%; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 14px; background: linear-gradient(180deg, var(--surface), var(--surface2)); cursor: pointer; text-align: left; color: var(--text); transition: border-color .15s, box-shadow .15s; box-shadow: 0 2px 6px -4px rgba(0,0,0,.25); }
+.pk-btn:hover, .pk-host.open .pk-btn { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.pk-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pk-tx b { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-tx span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-tx i { font-style: normal; font-weight: 700; color: var(--text); font-family: var(--font-m); }
+.pk-chev { color: var(--muted); display: grid; transition: transform .15s; }
+.pk-host.open .pk-chev { transform: rotate(180deg); }
+.pk-ava { --c: #2563EB; width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--c); color: #fff; font-weight: 800; font-size: 11px; letter-spacing: .02em; box-shadow: inset 0 -2px 0 rgba(0,0,0,.18), 0 3px 8px -4px var(--c); }
+.pk-ava.big { width: 40px; height: 40px; border-radius: 12px; font-size: 12px; }
+.pk-ava.kosong { background: var(--surface2); color: var(--muted); box-shadow: none; border: 1px dashed var(--border); }
+.pk-pop { position: fixed; z-index: 60; min-width: 280px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 22px 48px -18px rgba(15,23,42,.45); padding: 10px; animation: pkIn .14s ease-out; }
+@keyframes pkIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.pk-q { display: flex; align-items: center; gap: 8px; padding: 0 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface2); color: var(--muted); }
+.pk-q input { border: 0; background: transparent; padding: 9px 0; flex: 1; outline: none !important; }
+.pk-list { max-height: 380px; overflow-y: auto; padding-right: 2px; }
+.pk-gh { display: flex; align-items: center; gap: 6px; padding: 8px 4px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.pk-gh i { font-style: normal; margin-left: auto; background: var(--surface2); border-radius: 999px; padding: 1px 8px; font-size: 10px; }
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.pk-it { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; text-align: left; color: var(--text); transition: all .12s; }
+.pk-it:hover { border-color: var(--primary); background: var(--surface2); transform: translateY(-1px); }
+.pk-it.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); box-shadow: 0 0 0 1px var(--primary) inset; }
+.pk-it .pk-tx b { font-size: 13px; }
+.pk-it .pk-tx span { font-family: var(--font-m); font-weight: 600; color: var(--text); opacity: .75; }
+.pk-ok { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; border: 2px solid var(--surface); }
+.pk-empty { text-align: center; color: var(--muted); padding: 18px; }
+
+/* ===== Cari produk: keranjang pilih banyak ===== */
+.cp-tip { font-size: 12px; color: var(--muted); margin: -8px 0 12px; }
+.cp-item.on { border-color: #18A974; background: color-mix(in srgb, #18A974 8%, var(--surface)); }
+.cp-item.on .cp-ic { background: #18A974; border-color: #18A974; color: #fff; font-size: 15px; }
+.cp-step { display: flex; align-items: center; border: 1.5px solid #18A974; border-radius: 10px; overflow: hidden; flex: none; background: var(--surface); }
+.cp-step button { border: 0; background: none; width: 32px; height: 34px; font-size: 18px; font-weight: 800; color: #18A974; cursor: pointer; }
+.cp-step button:hover { background: color-mix(in srgb, #18A974 12%, transparent); }
+.cp-step input { width: 46px; border: 0 !important; text-align: center; font-weight: 800; padding: 6px 0; background: transparent; -moz-appearance: textfield; }
+.cp-step input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.cp-foot { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 12px; }
+.cp-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto; margin-bottom: 10px; }
+.cp-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; }
+.cp-chip i { font-style: normal; color: #18A974; }
+.cp-chip button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 2px 5px; border-radius: 50%; }
+.cp-chip button:hover { background: var(--bad); color: #fff; }
+.cp-go { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.btn.cp-ok { background: #18A974; border-color: #18A974; color: #fff; font-weight: 800; letter-spacing: .05em; padding: 11px 18px; border-radius: 12px; }
+.btn.cp-ok:hover { background: #12915F; }

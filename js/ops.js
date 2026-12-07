@@ -616,34 +616,73 @@
     const m = DB.mutasiStok.filter((x) => x.barangId === b.id && x.sumber === 'pembelian' && x.modal && (!o || x.outletId === o)).sort((a, c) => c.waktu.localeCompare(a.waktu))[0];
     return m ? m.modal : App.hargaAktif(b, o).modal || b.hargaBeli || 0;
   };
-  /* dialog CARI PRODUK (scan barcode / ketik nama) */
+  /* dialog CARI PRODUK (scan barcode / ketik nama) — barang dikumpulkan dulu di keranjang,
+     lalu dimasukkan sekaligus (tidak perlu bolak-balik buka dialog) */
   function cariProduk(outletOf, onPick, el) {
     let q = '';
+    const sel = new Map(); /* barangId -> qty */
     App.modal('', `<div class="cp"><div class="cp-h"><b>${App.ic('search', 18)} CARI PRODUK</b><button class="ib cp-x" data-x title="Tutup">✕</button></div>
       <div class="cp-bar"><label class="cp-in"><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><path d="M1 2v14M4 2v14M6.5 2v14M9 2v14M12 2v14M14 2v14M17 2v14M19 2v14" stroke="currentColor" stroke-width="1.4"/></svg><input id="cp-q" placeholder="Scan barcode atau ketik nama…" autocomplete="off"></label><button class="btn cp-new" id="cp-new">${App.ic('plus', 17)} BARU</button></div>
-      <div class="cp-list" id="cp-list"></div></div>`, {
+      <div class="cp-tip">Pilih beberapa barang sekaligus, atur jumlahnya, lalu klik <b>MASUKKAN</b>. Scan barcode berkali-kali juga langsung terkumpul.</div>
+      <div class="cp-list" id="cp-list"></div>
+      <div class="cp-foot" id="cp-foot"></div></div>`, {
       onMount: (m, close) => {
         m.classList.add('cp-modal');
-        $$('[data-x]', m).forEach((b) => (b.onclick = close));
         const o = outletOf();
+        const tutup = async () => { if (sel.size && !(await App.ask(`${sel.size} barang yang dipilih belum dimasukkan. Tutup tanpa memasukkan?`, { ok: 'Tutup', danger: true }))) return; close(); };
+        $$('[data-x]', m).forEach((b) => (b.onclick = tutup));
         const hasil = () => {
           const ql = q.trim().toLowerCase();
           return DB.barang.filter((b) => !ql || b.nama.toLowerCase().includes(ql) || String(b.barcode || b.kode || '').toLowerCase() === ql || katNama(b.kat).toLowerCase().includes(ql))
             .sort((a, b) => a.nama.localeCompare(b.nama)).slice(0, 80);
         };
-        const pick = (b) => { close(); onPick(b); };
+        const bOf = (id) => DB.barang.find((b) => b.id === id);
+        const tambah = (b, n = 1) => { if (!b) return; const v = Math.max(0, (sel.get(b.id) || 0) + n); if (v) sel.set(b.id, v); else sel.delete(b.id); draw(); };
+        const daftar = () => [...sel].map(([id, qty]) => ({ b: bOf(id), qty })).filter((x) => x.b && x.qty > 0);
+        const masukkan = () => { if (!sel.size) return toast('Belum ada barang dipilih', 'bad'); const ls = daftar(); close(); onPick(ls); };
+        const foot = () => {
+          const tq = [...sel.values()].reduce((a, c) => a + c, 0);
+          $('#cp-foot', m).innerHTML = sel.size
+            ? `<div class="cp-chips">${daftar().map(({ b, qty }) => `<span class="cp-chip">${esc(b.nama)} <i>×${qty}</i><button type="button" data-un="${b.id}" title="Hapus">✕</button></span>`).join('')}</div>
+               <div class="cp-go"><span><b>${sel.size}</b> barang · total qty <b>${tq}</b></span><button type="button" class="btn cp-ok" id="cp-ok">${App.ic('check', 16)} MASUKKAN ${sel.size} BARANG</button></div>`
+            : '<div class="cp-go"><span class="muted">Belum ada barang dipilih</span></div>';
+          $$('[data-un]', m).forEach((x) => (x.onclick = () => { sel.delete(x.dataset.un); draw(); }));
+          const ok = $('#cp-ok', m); if (ok) ok.onclick = masukkan;
+        };
         const draw = () => {
           const ls = hasil();
-          $('#cp-list', m).innerHTML = ls.map((b) => { const st = (b.stok || {})[o] || 0; return `<div class="cp-item" data-id="${b.id}"><span class="cp-ic">${App.ic(b.kat === 'rokok' ? 'rokok' : b.kat === 'keteng' ? 'keteng' : 'box', 20)}</span><div class="cp-tx"><b>${esc(b.nama)}</b><span>Stok: <i class="${st > 0 ? '' : 'nol'}">${st}</i> | HPP Terakhir: <i>${rp(hppTerakhir(b, o)).replace('Rp', 'Rp ')}</i> · ${esc(katNama(b.kat))}</span></div><button type="button" class="btn cp-pick" data-pick="${b.id}">${App.ic('plus', 15)} PILIH</button></div>`; }).join('')
+          const box = $('#cp-list', m), top = box.scrollTop;
+          box.innerHTML = ls.map((b) => { const st = (b.stok || {})[o] || 0, n = sel.get(b.id) || 0; return `<div class="cp-item ${n ? 'on' : ''}" data-id="${b.id}"><span class="cp-ic">${n ? `<b>${n}</b>` : App.ic(b.kat === 'rokok' ? 'rokok' : b.kat === 'keteng' ? 'keteng' : 'box', 20)}</span><div class="cp-tx"><b>${esc(b.nama)}</b><span>Stok: <i class="${st > 0 ? '' : 'nol'}">${st}</i> | HPP Terakhir: <i>${rp(hppTerakhir(b, o)).replace('Rp', 'Rp ')}</i> · ${esc(katNama(b.kat))}</span></div>${n
+              ? `<div class="cp-step"><button type="button" data-min="${b.id}">−</button><input data-qty="${b.id}" type="number" min="0" value="${n}"><button type="button" data-plus="${b.id}">+</button></div>`
+              : `<button type="button" class="btn cp-pick" data-pick="${b.id}">${App.ic('plus', 15)} PILIH</button>`}</div>`; }).join('')
             || `<div class="cp-empty">Produk “${esc(q)}” tidak ditemukan.<br><button class="btn cp-new" id="cp-new2">${App.ic('plus', 15)} Buat produk baru</button></div>`;
-          $$('[data-pick]', m).forEach((x) => (x.onclick = (e) => { e.stopPropagation(); pick(DB.barang.find((b) => b.id === x.dataset.pick)); }));
-          $$('.cp-item', m).forEach((x) => (x.onclick = () => pick(DB.barang.find((b) => b.id === x.dataset.id))));
+          $$('[data-pick]', m).forEach((x) => (x.onclick = (e) => { e.stopPropagation(); tambah(bOf(x.dataset.pick)); }));
+          $$('[data-plus]', m).forEach((x) => (x.onclick = (e) => { e.stopPropagation(); tambah(bOf(x.dataset.plus)); }));
+          $$('[data-min]', m).forEach((x) => (x.onclick = (e) => { e.stopPropagation(); tambah(bOf(x.dataset.min), -1); }));
+          $$('[data-qty]', m).forEach((x) => { x.onclick = (e) => e.stopPropagation(); x.onchange = () => { const v = Math.max(0, Math.floor(+x.value || 0)); if (v) sel.set(x.dataset.qty, v); else sel.delete(x.dataset.qty); draw(); }; });
+          $$('.cp-item', m).forEach((x) => (x.onclick = () => tambah(bOf(x.dataset.id))));
           const n2 = $('#cp-new2', m); if (n2) n2.onclick = baru;
+          box.scrollTop = top;
+          foot();
         };
-        const baru = () => { close(); formBarang(null, el, (b) => onPick(b)); setTimeout(() => { const n = $('#b-nama'); if (n && q && !/^\d+$/.test(q.trim())) n.value = q.trim(); }, 50); };
+        /* produk baru: barang yang sudah dipilih tetap ikut, produk baru langsung masuk daftar */
+        const baru = () => {
+          const ls = daftar();
+          close();
+          formBarang(null, el, (b) => { if (b) ls.push({ b, qty: 1 }); if (ls.length) onPick(ls); });
+          setTimeout(() => { const n = $('#b-nama'); if (n && q && !/^\d+$/.test(q.trim())) n.value = q.trim(); }, 50);
+        };
         const qi = $('#cp-q', m);
         qi.oninput = () => { q = qi.value; draw(); };
-        qi.onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const ls = hasil(); const exact = ls.find((b) => String(b.barcode || b.kode || '').toLowerCase() === q.trim().toLowerCase() || b.nama.toLowerCase() === q.trim().toLowerCase()); if (exact || ls.length === 1) pick(exact || ls[0]); };
+        /* Enter / scanner: barang langsung masuk keranjang, kolom dikosongkan untuk scan berikutnya */
+        qi.onkeydown = (e) => {
+          if (e.key !== 'Enter') return; e.preventDefault();
+          if (!q.trim()) return masukkan();
+          const ls = hasil(); const exact = ls.find((b) => String(b.barcode || b.kode || '').toLowerCase() === q.trim().toLowerCase() || b.nama.toLowerCase() === q.trim().toLowerCase());
+          const b = exact || (ls.length === 1 ? ls[0] : null);
+          if (!b) return toast('Pilih barang dari daftar', 'bad');
+          q = ''; qi.value = ''; tambah(b); toast(b.nama + ' +1', 'good');
+        };
         $('#cp-new', m).onclick = baru;
         draw();
         setTimeout(() => qi.focus(), 30);
@@ -685,10 +724,13 @@
           });
           $$('[data-x]', m).forEach((b) => (b.onclick = () => { rows.splice(+b.dataset.x, 1); draw(); }));
         };
-        const tambah = (b) => {
-          const ada = rows.find((r) => r.barangId === b.id);
-          if (ada) ada.qty++; else rows.push({ barangId: b.id, qty: 1, modal: hppTerakhir(b, outOf()) });
-          draw(); toast(b.nama + ' ditambahkan', 'good');
+        /* terima banyak barang sekaligus dari dialog Cari Produk: [{ b, qty }] */
+        const tambah = (ls) => {
+          ls.forEach(({ b, qty }) => {
+            const ada = rows.find((r) => r.barangId === b.id);
+            if (ada) ada.qty += qty; else rows.push({ barangId: b.id, qty, modal: hppTerakhir(b, outOf()) });
+          });
+          draw(); toast(`${ls.length} barang masuk ke daftar`, 'good');
         };
         draw(); fillKanal();
         if (pilihOutlet) $('#pb-o', m).onchange = () => { fillKanal(); draw(); };

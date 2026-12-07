@@ -328,7 +328,13 @@ App.hargaEdit = (b) => {
 App.setHarga = (b, beli, jual) => {
   const beda = beli !== b.hargaBeli || jual !== b.hargaJual || DB.outlets.some((o) => { const h = App.hargaAktif(b, o.id); return h.modal !== beli || h.jual !== jual; });
   b.hargaBeli = beli; b.hargaJual = jual;
-  if (beda) b.hargaT = new Date().toISOString();
+  if (beda) {
+    /* jam HP bisa terlambat: pastikan tanda waktu harga baru selalu sesudah stok masuk terakhir barang ini,
+       supaya harga lama dari stok masuk tidak menimpa harga yang baru diedit */
+    let t = new Date().toISOString();
+    DB.mutasiStok.forEach((m) => { if (m.barangId === b.id && m.waktu >= t) t = new Date(new Date(m.waktu).getTime() + 1).toISOString(); });
+    b.hargaT = t;
+  }
   return beda;
 };
 /* total modal FIFO untuk qty yang terjual */

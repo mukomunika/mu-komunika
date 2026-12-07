@@ -112,7 +112,10 @@
     }
     return all;
   }
-  const COLS = 'collection,id,outlet_id,user_id,waktu,data';
+  const COLS = 'collection,id,outlet_id,user_id,waktu,data,updated_at';
+  /* jam server terakhir yang sudah diterima — dipakai untuk menyusul perubahan yang terlewat */
+  let seenAt = '';
+  const lihat = (r) => { if (r && r.updated_at && r.updated_at > seenAt) seenAt = r.updated_at; };
 
   /* ---------- muat awal ---------- */
   Cloud.load = async () => {
@@ -126,7 +129,8 @@
       fetchAll(() => Cloud.sb.from('records').select(COLS).in('collection', RANGED).gte('waktu', fromIso).order('waktu').order('id')),
       fetchAll(() => Cloud.sb.from('records').select(COLS).eq('collection', 'shifts').eq('data->>status', 'open').order('id')),
     ]);
-    [...a, ...b, ...c].forEach((r) => applyRow(r, true));
+    seenAt = '';
+    [...a, ...b, ...c].forEach((r) => { lihat(r); applyRow(r, true); });
     const { data: st, error } = await Cloud.sb.rpc('stok_summary');
     if (error) throw error;
     DB.barang.forEach((x) => (x.stok = {}));
@@ -207,31 +211,63 @@
   /* ---------- realtime ---------- */
   let refreshT = null;
   const AUTO = ['dashboard', 'laporan', 'kas', 'absensi', 'gaji', 'stok', 'pelanggan'];
+  /* harga / katalog berubah → layar Kasir & BRILink ikut diperbarui (bila kasir sedang tidak mengetik) */
+  let katalogBaru = false;
   const scheduleRefresh = () => {
     clearTimeout(refreshT);
     refreshT = setTimeout(() => {
       const route = App.route();
       const busy = $('.modal-bg') || ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName);
-      if (!busy && AUTO.includes(route)) App.render();
+      if (busy) { if (katalogBaru) scheduleRefresh(); return; }
+      if (AUTO.includes(route) || (katalogBaru && ['pos', 'bank'].includes(route))) App.render();
+      katalogBaru = false;
     }, 800);
   };
+  /* terima satu baris dari server (realtime atau susulan); true bila ada yang berubah */
+  function terima(r) {
+    if (!r || !r.collection) return false;
+    lihat(r);
+    const s = SPEC[r.collection === 'ai_chats' ? 'aiChats' : r.collection];
+    if (!s) return false;
+    const sig = sigOf({ data: s.clean ? plain(s.clean(r.data)) : r.data, outlet_id: r.outlet_id, user_id: r.user_id });
+    if (snap.get(keyOf(r.collection, r.id)) === sig) return false;
+    if (r.collection === 'mutasiStok' && !DB.mutasiStok.some((x) => x.id === r.id)) {
+      const b = DB.barang.find((x) => x.id === r.data.barangId);
+      if (b) b.stok[r.outlet_id] = (b.stok[r.outlet_id] || 0) + Number(r.data.qty || 0);
+    }
+    if (r.collection === 'users' && r.id === Cloud.uid) r.data.theme = (DB.users.find((u) => u.id === r.id) || {}).theme;
+    applyRow(r, true);
+    if (['barang', 'produkSP', 'kanal', 'mutasiStok', 'tarif'].includes(r.collection)) katalogBaru = true;
+    return true;
+  }
+  /* Susulan: HP yang layarnya mati / sinyal putus tidak menerima kabar realtime, sehingga harga baru
+     tidak sampai ke Kasir. Saat aplikasi dibuka lagi, sinyal kembali, dan tiap 1 menit, ambil semua
+     baris yang berubah di server sejak terakhir diterima. */
+  let susulJalan = false;
+  Cloud.susul = async () => {
+    if (!Cloud.uid || !seenAt || susulJalan || document.hidden) return;
+    if (Cloud.status !== 'ok') return; /* masih ada perubahan lokal yang belum terkirim: tunggu dulu */
+    susulJalan = true;
+    try {
+      const dari = new Date(new Date(seenAt).getTime() - 120000).toISOString();
+      const rows = await fetchAll(() => Cloud.sb.from('records').select(COLS).gt('updated_at', dari).order('updated_at').order('id'));
+      let n = 0;
+      rows.forEach((r) => { if (terima(r)) n++; });
+      if (n) scheduleRefresh();
+    } catch (e) { console.warn('susulan gagal', e); } finally { susulJalan = false; }
+  };
+  let subscribed = false;
   function subscribe() {
+    if (subscribed) return;
+    subscribed = true;
     Cloud.sb.channel('mu-records').on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, (p) => {
       if (p.eventType === 'DELETE') { if (p.old && p.old.collection) removeLocal(p.old.collection, p.old.id); scheduleRefresh(); return; }
-      const r = p.new;
-      if (!r || !r.collection) return;
-      const s = SPEC[r.collection === 'ai_chats' ? 'aiChats' : r.collection];
-      if (!s) return;
-      const sig = sigOf({ data: s.clean ? plain(s.clean(r.data)) : r.data, outlet_id: r.outlet_id, user_id: r.user_id });
-      if (snap.get(keyOf(r.collection, r.id)) === sig) return;
-      if (r.collection === 'mutasiStok' && !DB.mutasiStok.some((x) => x.id === r.id)) {
-        const b = DB.barang.find((x) => x.id === r.data.barangId);
-        if (b) b.stok[r.outlet_id] = (b.stok[r.outlet_id] || 0) + Number(r.data.qty || 0);
-      }
-      if (r.collection === 'users' && r.id === Cloud.uid) r.data.theme = (DB.users.find((u) => u.id === r.id) || {}).theme;
-      applyRow(r, true);
-      scheduleRefresh();
-    }).subscribe();
+      if (terima(p.new)) scheduleRefresh();
+    }).subscribe((st) => { if (st === 'SUBSCRIBED') Cloud.susul(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Cloud.susul(); });
+    window.addEventListener('online', () => setTimeout(Cloud.susul, 1500));
+    window.addEventListener('focus', () => Cloud.susul());
+    setInterval(Cloud.susul, 60000);
   }
 
   /* ---------- auth ---------- */

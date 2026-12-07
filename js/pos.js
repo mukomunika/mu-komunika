@@ -300,6 +300,78 @@
   const inNomor = (id, v) => `<div class="bk-nm">${inTx(id, v, 'card', 'Ketik no. rekening / HP — data pelanggan muncul otomatis', 'numeric')}<div class="suggest hidden" id="${id}-sug"></div></div>`;
   const lbl = (t, extra = '', red) => `<div class="bk-lbl ${red ? 'red' : ''}"><span>${t}${extra ? ` <span class="opt">${extra}</span>` : ''}</span></div>`;
 
+  /* ===== Pemilih bank / akun yang rapi (pengganti dropdown bawaan browser) =====
+     <select> tetap ada (tersembunyi) sehingga semua logika lama tetap jalan; pilihan baru
+     menyetel nilainya lalu memicu event 'change'. */
+  const WARNA_BANK = [
+    [/\bbca\b/, '#0060AF'], [/\bbri\b|brilink/, '#00529C'], [/mandiri/, '#003D79'], [/\bbni\b/, '#F15A23'], [/\bbsi\b|syariah/, '#00A39D'],
+    [/\bbtn\b/, '#0B4EA2'], [/cimb/, '#7B1F24'], [/permata/, '#1C9B3B'], [/danamon/, '#F7901E'], [/allo/, '#2B2B8F'], [/seabank|sea bank/, '#FF6C00'],
+    [/jago/, '#F5A623'], [/\bmega\b/, '#E2231A'], [/blu\b/, '#1AA3E8'], [/jenius|btpn/, '#00A0DF'], [/ocbc/, '#D7282F'], [/panin/, '#0F4C9A'],
+    [/dana/, '#118EEA'], [/gopay|gojek/, '#00AED6'], [/\bovo\b/, '#4C3494'], [/shopee/, '#EE4D2D'], [/linkaja/, '#E82529'], [/qris/, '#C2185B'], [/edc/, '#475569'],
+    [/digipos/, '#E60012'], [/kuota/, '#7C3AED'], [/propana/, '#0EA5E9'], [/sagara/, '#0D9488'], [/sinergi/, '#9333EA'], [/rita/, '#DB2777'],
+  ];
+  const warnaAkun = (nama, grup) => { const n = String(nama).toLowerCase(); const w = WARNA_BANK.find(([re]) => re.test(n)); if (w) return w[1]; const g = { bank: '#2563EB', ewallet: '#16A34A', server: '#EA8A0C' }[grup]; if (g) return g; let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 42%)`; };
+  const inisial = (nama) => { const w = String(nama).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return '?'; if (w[0].length <= 4 && /^[A-Z0-9]+$/.test(w[0])) return w[0]; return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
+  const grupDari = (label) => { const l = String(label || '').toLowerCase(); return /e-?wallet|📱/.test(l) ? 'ewallet' : /server|🖧/.test(l) ? 'server' : /bank|🏦/.test(l) ? 'bank' : ''; };
+  const GRUP_IC = { bank: 'bank', ewallet: 'wallet', server: 'server' };
+  App.pilihAkun = (sel) => {
+    if (!sel || sel.dataset.pk) return;
+    sel.dataset.pk = '1';
+    const wrap = sel.closest('.bk-in') || sel.parentElement;
+    wrap.classList.add('pk-host');
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'pk-btn';
+    wrap.appendChild(btn);
+    const items = () => {
+      const out = [];
+      [...sel.children].forEach((ch) => {
+        const ops = ch.tagName === 'OPTGROUP' ? [...ch.children] : [ch];
+        const label = ch.tagName === 'OPTGROUP' ? ch.label.replace(/^[^\p{L}\p{N}]+/u, '').trim() : '';
+        ops.forEach((o) => { if (!o.value && !o.textContent.trim()) return; if (!o.value && /pilih/i.test(o.textContent)) return; const [nama, saldo] = o.textContent.split(' · '); out.push({ v: o.value || o.textContent, nama: nama.trim(), saldo: (saldo || '').trim(), grup: label, g: grupDari(ch.label || '') }); });
+      });
+      return out;
+    };
+    const ava = (it, big) => `<span class="pk-ava ${big ? 'big' : ''}" style="--c:${warnaAkun(it.nama, it.g)}">${esc(inisial(it.nama))}</span>`;
+    const paint = () => {
+      const it = items().find((x) => x.v === sel.value);
+      btn.innerHTML = it
+        ? `${ava(it, true)}<span class="pk-tx"><b>${esc(it.nama)}</b><span>${it.saldo ? `Saldo <i>${esc(it.saldo)}</i>` : esc(it.grup || 'Ketuk untuk ganti')}</span></span><span class="pk-chev">${App.ic('chevd', 16)}</span>`
+        : `<span class="pk-ava big kosong">${App.ic('bank', 18)}</span><span class="pk-tx"><b class="muted">Pilih akun…</b><span>Ketuk untuk memilih</span></span><span class="pk-chev">${App.ic('chevd', 16)}</span>`;
+    };
+    paint();
+    sel.addEventListener('change', paint);
+    let pop = null;
+    const tutup = () => { if (!pop) return; window.removeEventListener('scroll', pop._atur, true); window.removeEventListener('resize', pop._atur); pop.remove(); pop = null; wrap.classList.remove('open'); document.removeEventListener('mousedown', luar, true); document.removeEventListener('keydown', esc_); };
+    const luar = (e) => { if (pop && !pop.contains(e.target) && !btn.contains(e.target)) tutup(); };
+    const esc_ = (e) => { if (e.key === 'Escape') tutup(); };
+    const buka = () => {
+      if (pop) return tutup();
+      const ls = items();
+      const banyak = ls.length > 8;
+      pop = document.createElement('div');
+      pop.className = 'pk-pop';
+      pop.innerHTML = `${banyak ? `<div class="pk-q">${App.ic('search', 15)}<input placeholder="Cari bank / akun…" autocomplete="off"></div>` : ''}<div class="pk-list"></div>`;
+      document.body.appendChild(pop); wrap.classList.add('open');
+      const atur = () => { if (!pop) return; const r = btn.getBoundingClientRect(); const w = Math.max(r.width, Math.min(560, innerWidth - 16)); const left = Math.max(8, Math.min(r.left, innerWidth - w - 8)); const bawah = innerHeight - r.bottom - 12, atas = r.top - 12; const keAtas = bawah < 300 && atas > bawah; const maxH = Math.max(200, Math.min(440, keAtas ? atas : bawah)); Object.assign(pop.style, { left: left + 'px', width: w + 'px', top: keAtas ? '' : r.bottom + 8 + 'px', bottom: keAtas ? innerHeight - r.top + 8 + 'px' : '' }); $('.pk-list', pop).style.maxHeight = maxH - (banyak ? 60 : 20) + 'px'; };
+      pop._atur = atur;
+      const list = $('.pk-list', pop);
+      const draw = (q = '') => {
+        const ql = q.trim().toLowerCase();
+        const f = ls.filter((x) => !ql || x.nama.toLowerCase().includes(ql));
+        const grups = [...new Set(f.map((x) => x.grup))];
+        list.innerHTML = grups.map((g) => { const isi = f.filter((x) => x.grup === g); const gg = isi[0].g; return `${g ? `<div class="pk-gh">${gg ? App.ic(GRUP_IC[gg], 13) : ''}<span>${esc(g)}</span><i>${isi.length}</i></div>` : ''}<div class="pk-grid">${isi.map((x) => `<button type="button" class="pk-it ${x.v === sel.value ? 'on' : ''}" data-v="${esc(x.v)}">${ava(x)}<span class="pk-tx"><b>${esc(x.nama)}</b>${x.saldo ? `<span>${esc(x.saldo)}</span>` : ''}</span>${x.v === sel.value ? `<span class="pk-ok">${App.ic('check', 13)}</span>` : ''}</button>`).join('')}</div>`; }).join('') || '<div class="pk-empty">Tidak ditemukan</div>';
+        $$('.pk-it', list).forEach((b) => (b.onclick = () => { sel.value = b.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); tutup(); }));
+      };
+      draw(); atur();
+      window.addEventListener('scroll', atur, true); window.addEventListener('resize', atur);
+      const qi = $('.pk-q input', pop);
+      if (qi) { qi.oninput = () => draw(qi.value); setTimeout(() => qi.focus(), 20); qi.onkeydown = (e) => { if (e.key === 'Enter') { const f = $('.pk-it', list); if (f) f.click(); } }; }
+      const on1 = $('.pk-it.on', list); if (on1) on1.scrollIntoView({ block: 'nearest' });
+      setTimeout(() => { document.addEventListener('mousedown', luar, true); document.addEventListener('keydown', esc_); }, 0);
+    };
+    btn.onclick = buka;
+  };
+
   App.views.bank = (el) => {
     const outlet = curOutlet();
     if (!outlet) return needOutlet(el, 'BRILink / Bank');
@@ -429,6 +501,7 @@
     $$('[data-q]', el).forEach((b) => (b.onclick = () => { const o = b.dataset.q === 'tf' ? tf : tk; o.nominal = +b.dataset.n; o.admin = +b.dataset.a; o.adminM = true; setV(b.dataset.q + '-n', o.nominal); setV(b.dataset.q + '-a', o.admin); upd(); }));
     $$('[data-via]', el).forEach((b) => (b.onclick = () => { tk.via = b.dataset.via; if (tk.via === 'split') { tk.cash = 0; tk.qris = tk.admin; } App.views.bank(el); }));
     upd();
+    ['tf-bank', 'tk-bank', 'gs-bank', 'tf-dari', 'tk-ke', 'gs-ke', 'tk-qk'].forEach((id) => { const s = $('#' + id, el); if (s) App.pilihAkun(s); });
     const done = (key) => () => { B[key] = newB(outlet)[key]; };
     const tfSave = (split) => {
       S = newState('transfer');
