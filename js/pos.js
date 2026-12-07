@@ -320,7 +320,9 @@
     [/ocbc/, 'ocbc.id'], [/panin/, 'panin.co.id'], [/\bbjb\b/, 'bankbjb.co.id'], [/muamalat/, 'bankmuamalat.co.id'], [/neo/, 'bankneocommerce.co.id'],
     [/raya/, 'bankraya.co.id'], [/\bdki\b/, 'bankdki.co.id'], [/maybank/, 'maybank.co.id'], [/uob/, 'uob.co.id'], [/krom/, 'krom.id'], [/superbank/, 'superbank.id'],
   ];
-  const logoBank = (nama) => { const n = String(nama).toLowerCase(); if (/^\s*(edc|qris)\b/.test(n)) return ''; const d = DOMAIN_BANK.find(([re]) => re.test(n)); return d ? `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d[1]}` : ''; };
+  /* QRIS Bank Mega memakai lambang aplikasi M-Smile (ikon resmi di Google Play) */
+  const LOGO_MSMILE = 'https://play-lh.googleusercontent.com/8TyHFRYE-D6lg1nRSQt2sULHY2BHwYVwFGrU4SKtgiMkoInP6Y5jcx1uPa6FKtxaIDrrZXtXtNMiS19WCDxoTQ=s128';
+  const logoBank = (nama) => { const n = String(nama).toLowerCase(); if (/qris|m-?smile/.test(n) && /mega|m-?smile/.test(n)) return LOGO_MSMILE; if (/^\s*(edc|qris)\b/.test(n)) return ''; const d = DOMAIN_BANK.find(([re]) => re.test(n)); return d ? `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=https://www.${d[1]}` : ''; };
   const inisial = (nama) => { const w = String(nama).replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!w.length) return '?'; if (w[0].length <= 4 && /^[A-Z0-9]+$/.test(w[0])) return w[0]; return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
   const grupDari = (label) => { const l = String(label || '').toLowerCase(); return /e-?wallet|📱/.test(l) ? 'ewallet' : /server|🖧/.test(l) ? 'server' : /bank|🏦/.test(l) ? 'bank' : ''; };
   const GRUP_IC = { bank: 'bank', ewallet: 'wallet', server: 'server' };
