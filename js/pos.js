@@ -428,7 +428,7 @@
     const edcs = App.kanalAktif().filter((k) => ['edc', 'bank', 'qris'].includes(k.tipe));
     if (!gs.ke) gs.ke = (App.kanalAktif().find((k) => k.tipe === 'edc') || edcs[0] || {}).id || '';
     const totBank = sum(bankKanal(), (k) => SAL[k.id] || 0);
-    const fee = (o, menu) => { if (!o.adminM) o.admin = o.nominal ? App.adminFee(o.nominal) : 0; if (!o.bbM) o.bb = +((menu === 'transfer' ? App.kanal(tf.dari).biayaTf : App.kanal(menu === 'tarik' ? tk.ke : gs.ke).biayaMasuk) || 0); };
+    const fee = (o, menu) => { if (!o.adminM) o.admin = o.nominal ? App.adminFee(o.nominal) : 0; if (!o.bbM) o.bb = menu === 'tarik' ? 0 : +((menu === 'transfer' ? App.kanal(tf.dari).biayaTf : App.kanal(gs.ke).biayaMasuk) || 0); }; /* tarik tunai: admin bank diisi manual */
     fee(tf, 'transfer'); fee(tk, 'tarik'); fee(gs, 'gestun');
     const VIA4 = [['cash', 'cash', 'Tunai', 'Terima receh'], ['lebihan', 'arrowur', 'TF Lebihan', 'Masuk bank'], ['potong', 'split', 'Ptg Dalam', 'Laci irit'], ['split', 'qr', 'Split', 'Tunai + QRIS']];
     el.innerHTML = `${shiftAlert(outlet)}
