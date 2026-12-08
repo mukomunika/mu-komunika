@@ -10,6 +10,11 @@
       ['riwayat', 'history', 'Riwayat Transaksi', () => App.can('pos')],
       ['service', 'wrench', 'Service HP', () => App.can('pos')],
     ]],
+    ['Ekspedisi', [
+      ['scan-kirim', 'send', 'Scan Siap Kirim', () => App.can('pos')],
+      ['scan-retur', 'undo', 'Scan Paket Retur', () => App.can('pos')],
+      ['resi', 'truck', 'Pelacakan Resi', () => App.can('pos')],
+    ]],
     ['Manajemen', [
       ['stok', 'box', 'Produk & Stok', () => App.can('stok')],
       ['pembelian', 'boxplus', 'Pembelian (Stok)', () => App.can('stok.kelola')],
