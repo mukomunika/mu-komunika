@@ -1065,3 +1065,6 @@ table.t tfoot td { background: var(--surface2); }
 .sim-t .sim-q { width: 78px; text-align: right; padding: 5px 8px; }
 .sim-t tr.sim-on td { background: color-mix(in srgb, var(--primary) 9%, transparent); }
 .sim-t .sim-om { font-weight: 700; }
+
+/* logo Athallah Komunika (lebar): tampil utuh, tidak diperbesar */
+.lg img[src*="logo-athallah"] { transform: none; object-fit: contain; background: #0194FE; }

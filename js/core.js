@@ -79,6 +79,13 @@ App.migrate = () => {
   if (!DB.settings.alamatV2) { DB.settings.alamatV2 = 1; const o = DB.outlets.find((x) => x.id === 'cpd'); if (o && /tangerang/i.test(o.alamat || '')) o.alamat = 'Cipondoh RT06/RW06, Bandung'; if (o && !o.hp) o.hp = '081212151533'; }
   /* outlet baru: Kasyaf Komunika 23 (Cimekar, Bandung) — pembukuan & akun terpisah dari MU Komunika */
   if (!DB.settings.kasyafV1) { DB.settings.kasyafV1 = 1; if (!DB.outlets.some((o) => o.id === 'ksf')) DB.outlets.push({ id: 'ksf', nama: 'Kasyaf Komunika 23', alamat: 'Cimekar, Bandung', hp: '', usaha: 'kasyaf', logo: 'assets/logo-kasyaf.jpg', lat: null, lng: null, radius: 100, jamMasuk: '08:00', toleransi: 10 }); DB.barang.forEach((b) => { b.stok = b.stok || {}; if (b.stok.ksf === undefined) b.stok.ksf = 0; }); }
+  /* outlet baru: Athallah Komunika — pembukuan & akun terpisah (seperti Kasyaf). Hanya owner utama yang membuatnya. */
+  { const u = App.user && App.user();
+    if (!DB.settings.athallahV1 && u && u.role === 'owner' && !u.usahaAkses) {
+      DB.settings.athallahV1 = 1;
+      if (!DB.outlets.some((o) => o.id === 'ath')) DB.outlets.push({ id: 'ath', nama: 'Athallah Komunika', alamat: '', hp: '', usaha: 'athallah', logo: 'assets/logo-athallah.jpg', lat: null, lng: null, radius: 100, jamMasuk: '08:00', toleransi: 10 });
+      App.save();
+    } }
   /* tema merah maroon diganti tema Manchester United */
   (DB.users || []).forEach((u) => { if (u.theme === 'maroon') u.theme = 'mu'; if (u.theme === 'pink') u.theme = 'orange'; });
   App.syncKategori();
@@ -161,11 +168,12 @@ const PERMS = {
 App.can = (p) => { const u = App.user(); if (!u) return false; const ps = PERMS[u.role] || []; return ps.includes('*') || ps.includes(p); };
 /* outlet aktif: owner bisa pilih "all" */
 App.outletId = () => { const u = App.user(); if (!u) return null; if (u.role === 'owner') { const o = App.ss.get('mu_outlet') || 'all'; return u.usahaAkses && o !== 'all' && App.usahaOf(o) !== u.usahaAkses ? 'all' : o; } return u.outletId; };
-/* ===== Usaha / pembukuan terpisah: MU Komunika & Kasyaf Komunika 23 =====
+/* ===== Usaha / pembukuan terpisah: MU Komunika, Kasyaf Komunika 23 & Athallah Komunika =====
    Aplikasi & katalog barang sama, tetapi akun (bank, e-wallet, server) dan laporan "semua outlet" per usaha. */
 App.USAHA = {
   mu: { nama: 'MU Komunika', logo: 'assets/logo.jpg' },
   kasyaf: { nama: 'Kasyaf Komunika 23', logo: 'assets/logo-kasyaf.jpg' },
+  athallah: { nama: 'Athallah Komunika', logo: 'assets/logo-athallah.jpg' },
 };
 App.usahaOf = (oid) => { const o = DB.outlets.find((x) => x.id === oid); return (o && o.usaha) || 'mu'; };
 App.usaha = () => {
