@@ -1060,3 +1060,8 @@ table.t tfoot td { background: var(--surface2); }
 .pk-ava.logo.gagal { background: var(--c); border-color: transparent; padding: 0; }
 .pk-ava.logo.gagal img { display: none; }
 .pk-ava.logo.gagal em { display: inline; }
+
+/* Simulasi Belanja */
+.sim-t .sim-q { width: 78px; text-align: right; padding: 5px 8px; }
+.sim-t tr.sim-on td { background: color-mix(in srgb, var(--primary) 9%, transparent); }
+.sim-t .sim-om { font-weight: 700; }

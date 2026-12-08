@@ -14,6 +14,7 @@
       ['stok', 'box', 'Produk & Stok', () => App.can('stok')],
       ['pembelian', 'boxplus', 'Pembelian (Stok)', () => App.can('stok.kelola')],
       ['pelanggan', 'users', 'Pelanggan', () => App.can('pelanggan')],
+      ['simulasi', 'calc', 'Simulasi Belanja', () => App.can('stok')],
     ]],
     ['Keuangan', [
       ['kas', 'book', 'Buku Kas (Laci)', () => App.can('kas')],
