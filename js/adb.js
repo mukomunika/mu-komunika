@@ -21,7 +21,6 @@
     log: { outlet: () => 'all', day: (x) => dayOf(x.t) },
     beban: { outlet: (x) => x.outletId, day: (x) => dayOf(x.waktu) },
     pembelian: { outlet: (x) => x.outletId, day: (x) => dayOf(x.waktu) },
-    resi: { outlet: (x) => x.outletId, day: (x) => dayOf(x.waktu) },
   };
   const CLEAN = {
     barang: (b) => { const { stok, ...r } = b; return r; },

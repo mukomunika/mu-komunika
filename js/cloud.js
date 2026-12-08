@@ -29,13 +29,12 @@
     beban: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
     pembelian: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
     supplier: A({}),
-    resi: A({ outlet: (x) => x.outletId, user: (x) => x.userId, waktu: (x) => x.waktu }),
     serviceTiket: A({ outlet: (x) => x.outletId, user: (x) => x.oleh, waktu: (x) => x.waktu }),
     tarif: { kind: 'single' },
     settings: { kind: 'single', clean: (s) => ({ ...s, apiKey: '' }) },
     counter: { kind: 'own' }, aiChats: { kind: 'own' }, prefs: { kind: 'own' },
   };
-  const RANGED = ['transaksi', 'pengeluaran', 'mutasiSaldo', 'shifts', 'mutasiStok', 'absensi', 'log', 'kasbon', 'bonus', 'gajiBayar', 'beban', 'pembelian', 'resi'];
+  const RANGED = ['transaksi', 'pengeluaran', 'mutasiSaldo', 'shifts', 'mutasiStok', 'absensi', 'log', 'kasbon', 'bonus', 'gajiBayar', 'beban', 'pembelian'];
 
   /* JSON stabil (urutan kunci) agar cocok dengan jsonb dari server */
   const stable = (v) => {
@@ -76,7 +75,7 @@
   function blankDB() {
     const t = App.seed(false);
     return { version: 1, outlets: [], users: [], kanal: [], tarif: t.tarif, produkSP: [], barang: [], transaksi: [], pengeluaran: [], mutasiSaldo: [], shifts: [], mutasiStok: [],
-      absensi: [], kasbon: [], bonus: [], gajiBayar: [], pelanggan: [], beban: [], supplier: [], pembelian: [], serviceTiket: [], resi: [], aiChats: {}, log: [], counter: {}, settings: { ...t.settings, demo: false } };
+      absensi: [], kasbon: [], bonus: [], gajiBayar: [], pelanggan: [], beban: [], supplier: [], pembelian: [], serviceTiket: [], aiChats: {}, log: [], counter: {}, settings: { ...t.settings, demo: false } };
   }
 
   /* masukkan satu baris server ke DB */
@@ -211,7 +210,7 @@
 
   /* ---------- realtime ---------- */
   let refreshT = null;
-  const AUTO = ['resi', 'dashboard', 'laporan', 'kas', 'absensi', 'gaji', 'stok', 'pelanggan'];
+  const AUTO = ['dashboard', 'laporan', 'kas', 'absensi', 'gaji', 'stok', 'pelanggan'];
   /* harga / katalog berubah → layar Kasir & BRILink ikut diperbarui (bila kasir sedang tidak mengetik) */
   let katalogBaru = false;
   const scheduleRefresh = () => {

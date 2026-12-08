@@ -67,7 +67,7 @@ App.syncKategori = () => {
 /* migrasi data lama: koleksi baru & kategori custom (aman dipanggil berulang) */
 App.migrate = () => {
   if (!DB) return;
-  ['beban', 'supplier', 'pembelian', 'mutasiStok', 'pengeluaran', 'mutasiSaldo', 'serviceTiket', 'resi'].forEach((c) => { if (!Array.isArray(DB[c])) DB[c] = []; });
+  ['beban', 'supplier', 'pembelian', 'mutasiStok', 'pengeluaran', 'mutasiSaldo', 'serviceTiket'].forEach((c) => { if (!Array.isArray(DB[c])) DB[c] = []; });
   DB.settings = DB.settings || {};
   if (!Array.isArray(DB.settings.katCustom)) DB.settings.katCustom = [];
   /* tampilan v3: semua pengguna pindah ke tema Hijau Sage sekali */
