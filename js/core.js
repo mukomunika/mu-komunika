@@ -86,7 +86,7 @@ App.migrate = () => {
       if (!DB.outlets.some((o) => o.id === 'ath')) DB.outlets.push({ id: 'ath', nama: 'Athallah Komunika', alamat: '', hp: '', usaha: 'athallah', logo: 'assets/logo-athallah.jpg', lat: null, lng: null, radius: 100, jamMasuk: '08:00', toleransi: 10 });
       App.save();
     } }
-  /* tema merah maroon diganti tema Manchester United */
+  /* tema merah maroon diganti tema Hitam Putih (id 'mu') */
   (DB.users || []).forEach((u) => { if (u.theme === 'maroon') u.theme = 'mu'; if (u.theme === 'pink') u.theme = 'orange'; });
   App.syncKategori();
 };
@@ -574,7 +574,7 @@ App.THEMES = [
   { id: 'sage', nama: 'Hijau Sage', c: '#DCE3D8', b: '#4B6B57' },
   { id: 'warm', nama: 'Warm Putih', c: '#FFFBF5', b: '#1F3A5F' },
   { id: 'biru', nama: 'Biru Muda', c: '#E4F0FA', b: '#2F80C0' },
-  { id: 'mu', nama: 'Manchester United', c: '#DA291C', b: '#111111' },
+  { id: 'mu', nama: 'Hitam Putih', c: '#F3F3F4', b: '#111111' },
   { id: 'orange', nama: 'Soft Orange', c: '#FFE7D1', b: '#F07A1A' },
 ];
 App.nextNo = (prefix) => {

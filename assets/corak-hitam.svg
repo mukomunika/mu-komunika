@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#202022"/>
+      <stop offset=".5" stop-color="#0E0E0F"/>
+      <stop offset="1" stop-color="#050505"/>
+    </linearGradient>
+    <linearGradient id="s1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="s2" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="b"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <rect width="400" height="800" fill="url(#g)"/>
+  <!-- pita lengkung lembut (seperti kain/sutra) -->
+  <path d="M-60 520 C 80 380, 180 640, 460 300 L 460 360 C 200 690, 90 440, -60 600 Z" fill="url(#s2)" filter="url(#b)"/>
+  <path d="M-40 160 C 120 60, 220 330, 460 120 L 460 150 C 240 370, 110 110, -40 210 Z" fill="url(#s2)" filter="url(#b)" opacity=".8"/>
+  <!-- garis tipis mengilap -->
+  <path d="M-40 540 C 90 400, 190 650, 450 320" fill="none" stroke="url(#s1)" stroke-width="2"/>
+  <path d="M-40 575 C 100 450, 200 690, 450 360" fill="none" stroke="url(#s1)" stroke-width="1.2" opacity=".7"/>
+  <path d="M-40 180 C 120 80, 220 350, 450 135" fill="none" stroke="url(#s1)" stroke-width="1.6" opacity=".8"/>
+  <path d="M60 820 C 140 700, 300 760, 440 620" fill="none" stroke="url(#s1)" stroke-width="1.4" opacity=".6"/>
+</svg>

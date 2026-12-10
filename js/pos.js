@@ -76,8 +76,8 @@
         <div class="k-row">
           <label class="f">Item<input id="kp-n" list="kp-dl" placeholder="Token 20k" value="${esc(P.nama)}" autocomplete="off"></label>
           <label class="f">Sumber<select id="kp-s">${sumberOpts(P.sumber)}</select></label>
-          <label class="f">Modal<input id="kp-m" data-money inputmode="numeric" value="${P.modal || ''}"></label>
-          <label class="f">Jual<input id="kp-j" data-money inputmode="numeric" value="${P.jual || ''}"></label>
+          <label class="f">Modal<input id="kp-m" inputmode="numeric" autocomplete="off" placeholder="0" value="${P.modal || ''}"></label>
+          <label class="f">Jual<input id="kp-j" inputmode="numeric" autocomplete="off" placeholder="0" value="${P.jual || ''}"></label>
           <div class="k-vc">Voucher<span class="sw" id="kp-v"><span class="switch ${P.voucher ? 'on' : ''}"></span>Pake Voucher?</span></div>
           <button class="k-add" id="kp-add" title="Masukkan ke keranjang" aria-label="Tambah item PPOB">${App.ic('plus', 22)}</button>
         </div>

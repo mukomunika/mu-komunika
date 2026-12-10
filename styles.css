@@ -741,31 +741,41 @@ table.t tfoot td { background: var(--surface2); }
 .rpt-prev img { width: 100%; display: block; border-radius: 4px; box-shadow: 0 8px 24px -10px rgba(0,0,0,.5); background: #fff; }
 
 /* =====================================================================
-   TEMA MANCHESTER UNITED — merah #DA291C, hitam, emas #FBE122, putih
+   TEMA HITAM PUTIH — latar abu muda, kartu putih, tombol & sidebar hitam,
+   aksen hijau kecil (id tetap "mu" supaya pilihan tema pengguna lama ikut berganti)
    ===================================================================== */
 [data-theme="mu"] {
-  --bg: #F3F1EF; --surface: #FFFFFF; --surface2: #F6EDEC; --border: #E6D8D6;
-  --primary: #DA291C; --primary-2: #B51F14; --on-primary: #FFFFFF;
-  --accent: #FBE122; --text: #151515; --muted: #6E6662;
-  --good: #1E8A4C; --warn: #C27A00; --bad: #C8102E;
-  --side: #111111; --field: #FFFFFF;
+  --bg: #F3F3F4; --surface: #FFFFFF; --surface2: #F0F0F1; --border: #E4E4E7;
+  --primary: #111111; --primary-2: #000000; --on-primary: #FFFFFF;
+  --accent: #22C55E; --text: #111111; --muted: #7A7A80;
+  --good: #16A34A; --warn: #D97706; --bad: #E11D2E;
+  --side: #111111; --field: #F0F0F1;
 }
-[data-theme="mu"] .sidebar { color: #F5F5F5; border-right: 0; background: linear-gradient(180deg, #161616, #0B0B0B); }
-[data-theme="mu"] .sb-brand { border-bottom-color: rgba(251,225,34,.35); }
+[data-theme="mu"] .sidebar { color: #F5F5F5; border-right: 0; background: linear-gradient(160deg, #1C1C1E, #0A0A0A); }
+[data-theme="mu"] .sb-brand { border-bottom-color: rgba(255,255,255,.14); }
 [data-theme="mu"] .sb-name { color: #fff; }
-[data-theme="mu"] .sb-addr, [data-theme="mu"] .sb-hp { color: #FBE122; }
-[data-theme="mu"] .nav-h { color: #FBE122; }
-[data-theme="mu"] .nav a { color: #EDEDED; }
-[data-theme="mu"] .nav a .ico { color: #9A9A9A; }
-[data-theme="mu"] .nav a:hover { background: rgba(218,41,28,.18); }
-[data-theme="mu"] .nav a.active { background: #DA291C; color: #fff; box-shadow: 0 8px 18px -8px rgba(218,41,28,.8), inset 3px 0 0 #FBE122; }
-[data-theme="mu"] .nav a.active .ico { color: #FBE122; }
-[data-theme="mu"] .sb-user { background: #0B0B0B; border-top-color: rgba(251,225,34,.35); color: #fff; }
+[data-theme="mu"] .sb-addr, [data-theme="mu"] .sb-hp { color: #A1A1AA; }
+[data-theme="mu"] .nav-h { color: #8E8E93; }
+[data-theme="mu"] .nav a { color: #9A9AA0; }
+[data-theme="mu"] .nav a .ico { color: #7A7A80; }
+[data-theme="mu"] .nav a:hover { background: rgba(255,255,255,.07); color: #fff; }
+[data-theme="mu"] .nav a.active { background: #FFFFFF; color: #111; box-shadow: 0 8px 18px -10px rgba(0,0,0,.8); }
+[data-theme="mu"] .nav a.active .ico { color: #111; }
+[data-theme="mu"] .sb-user { background: #0A0A0A; border-top-color: rgba(255,255,255,.14); color: #fff; }
 [data-theme="mu"] .sb-user b { color: #fff; }
-[data-theme="mu"] .sb-lbl { color: #FBE122; }
-[data-theme="mu"] .sb-uic { background: #DA291C; color: #FBE122; }
+[data-theme="mu"] .sb-lbl { color: #A1A1AA; }
+[data-theme="mu"] .sb-uic { background: #fff; color: #111; }
 [data-theme="mu"] .sb-out { color: #bbb; }
-[data-theme="mu"] .role-badge { background: #FBE122; color: #111; border-color: #FBE122; }
+[data-theme="mu"] .role-badge { background: #22C55E; color: #fff; border-color: #22C55E; }
+/* corak lengkung halus di bagian hitam (sidebar, tombol hitam, kotak ikon hitam) */
+[data-theme="mu"] .sidebar { background: #0E0E0F url("assets/corak-hitam.svg") center / cover no-repeat; }
+[data-theme="mu"] .sb-user { background: rgba(5,5,5,.55); backdrop-filter: blur(6px); }
+[data-theme="mu"] .btn.primary, [data-theme="mu"] .btn.dark, [data-theme="mu"] .sv-tabs button.on,
+[data-theme="mu"] .sv-ic, [data-theme="mu"] .sv-sic {
+  background: #111 url("assets/corak-hitam-lebar.svg") center / cover no-repeat !important;
+  border-color: #111; color: #fff;
+}
+[data-theme="mu"] .btn.primary:hover, [data-theme="mu"] .btn.dark:hover { filter: brightness(1.25); }
 
 /* =====================================================================
    SERVICE CENTER
