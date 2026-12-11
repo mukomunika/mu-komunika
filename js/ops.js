@@ -789,6 +789,10 @@
     DB.transaksi.forEach((t) => { if (t.pelangganId && t.status !== 'batal') { const s = (stats[t.pelangganId] = stats[t.pelangganId] || { n: 0, tot: 0, last: '' }); s.n++; s.tot += t.total; if (t.waktu > s.last) s.last = t.waktu; } });
     const q = plgQ.toLowerCase();
     const list = DB.pelanggan.filter((p) => !q || p.nama.toLowerCase().includes(q) || (p.hp || '').includes(q) || p.akun.some((a) => a.nomor.includes(q) || a.atasNama.toLowerCase().includes(q)));
+    // Urutkan dari total transaksi terbesar, lalu jumlah transaksi, lalu nama
+    const totOf = (p) => (stats[p.id] ? stats[p.id].tot : 0);
+    const nOf = (p) => (stats[p.id] ? stats[p.id].n : 0);
+    list.sort((a, b) => totOf(b) - totOf(a) || nOf(b) - nOf(a) || (a.nama || '').localeCompare(b.nama || ''));
     el.innerHTML = `<div class="card-head"><h1>Data Pelanggan</h1><button class="btn primary" id="p-add">+ Pelanggan</button></div>
       <div class="card"><div class="row" style="margin-bottom:10px"><input id="pq" placeholder="Cari nama, HP, nomor rekening / e-wallet…" value="${esc(plgQ)}" style="flex:1"><span class="muted small">${list.length} pelanggan</span></div>
       ${!full ? '<div class="alert">🔒 Nomor rekening disamarkan untuk kasir. Nomor lengkap otomatis terisi saat dipakai di transaksi.</div>' : ''}
