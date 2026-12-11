@@ -783,23 +783,29 @@
 
   /* =================== PELANGGAN =================== */
   let plgQ = '';
+  let plgUrut = 'nominal'; // 'nominal' = total Rp terbesar, 'trx' = jumlah transaksi terbanyak
   App.views.pelanggan = (el) => {
     const full = App.can('pelanggan.full');
     const stats = {};
     DB.transaksi.forEach((t) => { if (t.pelangganId && t.status !== 'batal') { const s = (stats[t.pelangganId] = stats[t.pelangganId] || { n: 0, tot: 0, last: '' }); s.n++; s.tot += t.total; if (t.waktu > s.last) s.last = t.waktu; } });
     const q = plgQ.toLowerCase();
     const list = DB.pelanggan.filter((p) => !q || p.nama.toLowerCase().includes(q) || (p.hp || '').includes(q) || p.akun.some((a) => a.nomor.includes(q) || a.atasNama.toLowerCase().includes(q)));
-    // Urutkan dari total transaksi terbesar, lalu jumlah transaksi, lalu nama
+    // Urutkan sesuai tombol: total nominal terbesar, atau jumlah transaksi terbanyak
     const totOf = (p) => (stats[p.id] ? stats[p.id].tot : 0);
     const nOf = (p) => (stats[p.id] ? stats[p.id].n : 0);
-    list.sort((a, b) => totOf(b) - totOf(a) || nOf(b) - nOf(a) || (a.nama || '').localeCompare(b.nama || ''));
+    const byNama = (a, b) => (a.nama || '').localeCompare(b.nama || '');
+    list.sort(plgUrut === 'trx'
+      ? (a, b) => nOf(b) - nOf(a) || totOf(b) - totOf(a) || byNama(a, b)
+      : (a, b) => totOf(b) - totOf(a) || nOf(b) - nOf(a) || byNama(a, b));
     el.innerHTML = `<div class="card-head"><h1>Data Pelanggan</h1><button class="btn primary" id="p-add">+ Pelanggan</button></div>
       <div class="card"><div class="row" style="margin-bottom:10px"><input id="pq" placeholder="Cari nama, HP, nomor rekening / e-wallet…" value="${esc(plgQ)}" style="flex:1"><span class="muted small">${list.length} pelanggan</span></div>
+      <div class="row" style="margin-bottom:10px;gap:8px;align-items:center"><span class="small muted">Urutkan:</span><div class="seg" id="p-urut"><button data-u="trx" class="${plgUrut === 'trx' ? 'on' : ''}">Jumlah Transaksi Terbanyak</button><button data-u="nominal" class="${plgUrut === 'nominal' ? 'on' : ''}">Total Nominal Terbesar</button></div></div>
       ${!full ? '<div class="alert">🔒 Nomor rekening disamarkan untuk kasir. Nomor lengkap otomatis terisi saat dipakai di transaksi.</div>' : ''}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama</th><th>No. HP</th><th>Rekening & e-wallet</th><th class="num">Transaksi</th><th class="num">Total</th><th>Terakhir</th><th></th></tr></thead><tbody>
       ${list.map((p) => { const s = stats[p.id] || { n: 0, tot: 0 }; return `<tr><td><b>${esc(p.nama)}</b>${p.langganan ? ' <span class="badge pri">Langganan</span>' : ''}<div class="small muted">${esc(p.catatan || '')}</div></td><td>${esc(p.hp || '-')}</td><td class="small">${p.akun.map((a) => `<div>${a.jenis === 'bank' ? '🏦' : '📱'} ${esc(a.penyedia)} · ${esc(full ? a.nomor : maskNo(a.nomor))} · ${esc(a.atasNama)}</div>`).join('')}</td><td class="num">${s.n}</td><td class="num">${rp(s.tot)}</td><td class="small">${s.last ? fmtTgl(s.last) : '-'}</td><td><button class="btn sm" data-e="${p.id}">${full ? 'Edit' : 'Lihat'}</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Tidak ada data.</td></tr>'}
       </tbody></table></div></div>`;
     $('#pq', el).oninput = (e) => { plgQ = e.target.value; const pos = e.target.selectionStart; App.views.pelanggan(el); const i = $('#pq', el); i.focus(); i.setSelectionRange(pos, pos); };
+    $$('#p-urut [data-u]', el).forEach((b) => (b.onclick = () => { plgUrut = b.dataset.u; App.views.pelanggan(el); }));
     $('#p-add', el).onclick = () => formPlg(null, el);
     $$('[data-e]', el).forEach((b) => (b.onclick = () => formPlg(DB.pelanggan.find((x) => x.id === b.dataset.e), el)));
   };
