@@ -131,8 +131,8 @@
     ]);
     seenAt = '';
     [...a, ...b, ...c].forEach((r) => { lihat(r); applyRow(r, true); });
-    const { data: st, error } = await Cloud.sb.rpc('stok_summary');
-    if (error) throw error;
+    /* ringkasan stok diambil bertahap: server hanya mengirim maksimal 1000 baris per permintaan */
+    const st = await fetchAll(() => Cloud.sb.rpc('stok_summary').order('barang_id').order('outlet_id'));
     DB.barang.forEach((x) => (x.stok = {}));
     (st || []).forEach((s) => { const x = DB.barang.find((y) => y.id === s.barang_id); if (x) x.stok[s.outlet_id] = Number(s.qty); });
     const me = DB.users.find((u) => u.id === Cloud.uid);
