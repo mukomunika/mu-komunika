@@ -853,8 +853,10 @@
     /* transfer / tarik / gesek: nama + nomor rekening otomatis jadi data pelanggan langganan */
     if (['transfer', 'tarik', 'gestun'].includes(S.menu) && S.tujuan.nomor) {
       const ada = App.cariRekening(S.tujuan.nomor);
-      let pl = ada ? ada.p : S.tujuan.atasNama ? DB.pelanggan.find((x) => x.nama.toLowerCase() === S.tujuan.atasNama.toLowerCase()) : null;
-      if (!pl) { pl = { id: uid(), nama: S.tujuan.atasNama || 'Pelanggan ' + S.tujuan.nomor.slice(-4), hp: '', catatan: 'Otomatis dari ' + menuById(S.menu).nama, langganan: true, akun: [] }; DB.pelanggan.push(pl); }
+      /* cocokkan nama hanya dengan pelanggan outlet ini, supaya data antar-outlet tidak tercampur */
+      const plgOutletIni = (x) => x.outletId === t.outletId || DB.transaksi.some((y) => y.pelangganId === x.id && y.outletId === t.outletId);
+      let pl = ada ? ada.p : S.tujuan.atasNama ? DB.pelanggan.find((x) => x.nama.toLowerCase() === S.tujuan.atasNama.toLowerCase() && plgOutletIni(x)) : null;
+      if (!pl) { pl = { id: uid(), outletId: t.outletId, nama: S.tujuan.atasNama || 'Pelanggan ' + S.tujuan.nomor.slice(-4), hp: '', catatan: 'Otomatis dari ' + menuById(S.menu).nama, langganan: true, akun: [] }; DB.pelanggan.push(pl); }
       pl.langganan = true;
       const ak = ada && ada.p === pl ? ada.akun : null;
       if (ak) { if (S.tujuan.atasNama) ak.atasNama = S.tujuan.atasNama; if (S.tujuan.penyedia) ak.penyedia = S.tujuan.penyedia; }
@@ -862,7 +864,7 @@
       t.pelangganId = pl.id;
     } else if (S.simpanPlg && S.tujuan.nomor) {
       let pl = S.pelangganId ? DB.pelanggan.find((x) => x.id === S.pelangganId) : null;
-      if (!pl) { pl = { id: uid(), nama: S.tujuan.atasNama || 'Pelanggan', hp: S.hp || '', catatan: '', akun: [] }; DB.pelanggan.push(pl); t.pelangganId = pl.id; }
+      if (!pl) { pl = { id: uid(), outletId: t.outletId, nama: S.tujuan.atasNama || 'Pelanggan', hp: S.hp || '', catatan: '', akun: [] }; DB.pelanggan.push(pl); t.pelangganId = pl.id; }
       if (!pl.akun.some((a) => a.nomor === S.tujuan.nomor)) pl.akun.push({ id: uid(), jenis: m.tipe === 'ewallet' ? 'ewallet' : 'bank', penyedia: S.tujuan.penyedia, nomor: S.tujuan.nomor, atasNama: S.tujuan.atasNama || '' });
     }
     DB.transaksi.push(t);

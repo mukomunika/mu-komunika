@@ -786,10 +786,21 @@
   let plgUrut = 'nominal'; // 'nominal' = total Rp terbesar, 'trx' = jumlah transaksi terbanyak, 'admin' = total biaya admin terbesar
   App.views.pelanggan = (el) => {
     const full = App.can('pelanggan.full');
-    const stats = {};
-    DB.transaksi.forEach((t) => { if (t.pelangganId && t.status !== 'batal') { const s = (stats[t.pelangganId] = stats[t.pelangganId] || { n: 0, tot: 0, adm: 0, last: '' }); s.n++; s.tot += t.total; s.adm += +t.admin || 0; if (t.waktu > s.last) s.last = t.waktu; } });
+    /* per outlet: hanya pelanggan & transaksi outlet yang dipilih (Semua outlet = gabungan satu pembukuan) */
+    const outlet = App.outletId();
+    const semua = !outlet || outlet === 'all';
+    const stats = {}, punyaTrx = new Set();
+    DB.transaksi.forEach((t) => { if (t.pelangganId) punyaTrx.add(t.pelangganId); if (t.pelangganId && t.status !== 'batal' && App.inScope(t.outletId, outlet)) { const s = (stats[t.pelangganId] = stats[t.pelangganId] || { n: 0, tot: 0, adm: 0, last: '' }); s.n++; s.tot += t.total; s.adm += +t.admin || 0; if (t.waktu > s.last) s.last = t.waktu; } });
     const q = plgQ.toLowerCase();
-    const list = DB.pelanggan.filter((p) => !q || p.nama.toLowerCase().includes(q) || (p.hp || '').includes(q) || p.akun.some((a) => a.nomor.includes(q) || a.atasNama.toLowerCase().includes(q)));
+    /* pelanggan lama tanpa outlet: isi sekali dari outlet tempat paling sering bertransaksi */
+    const hit = {};
+    DB.transaksi.forEach((t) => { if (t.pelangganId && t.outletId) { const h = (hit[t.pelangganId] = hit[t.pelangganId] || {}); h[t.outletId] = (h[t.outletId] || 0) + 1; } });
+    let isi = 0;
+    DB.pelanggan.forEach((p) => { if (!p.outletId && hit[p.id]) { p.outletId = Object.entries(hit[p.id]).sort((x, y) => y[1] - x[1])[0][0]; isi++; } });
+    if (isi) App.save();
+    const diOutlet = (p) => (p.outletId ? App.inScope(p.outletId, outlet) : false) || !!stats[p.id]
+      || (semua && !p.outletId && !punyaTrx.has(p.id)); /* data lama tanpa outlet & tanpa transaksi: hanya tampil di Semua outlet */
+    const list = DB.pelanggan.filter(diOutlet).filter((p) => !q || p.nama.toLowerCase().includes(q) || (p.hp || '').includes(q) || p.akun.some((a) => a.nomor.includes(q) || a.atasNama.toLowerCase().includes(q)));
     // Urutkan sesuai tombol: total nominal terbesar, atau jumlah transaksi terbanyak
     const totOf = (p) => (stats[p.id] ? stats[p.id].tot : 0);
     const nOf = (p) => (stats[p.id] ? stats[p.id].n : 0);
@@ -800,7 +811,7 @@
       : plgUrut === 'trx'
       ? (a, b) => nOf(b) - nOf(a) || totOf(b) - totOf(a) || byNama(a, b)
       : (a, b) => totOf(b) - totOf(a) || nOf(b) - nOf(a) || byNama(a, b));
-    el.innerHTML = `<div class="card-head"><h1>Data Pelanggan</h1><button class="btn primary" id="p-add">+ Pelanggan</button></div>
+    el.innerHTML = `<div class="card-head"><div><h1>Data Pelanggan</h1><span class="muted small">${esc(App.outletName(outlet))}</span></div><button class="btn primary" id="p-add">+ Pelanggan</button></div>
       <div class="card"><div class="row" style="margin-bottom:10px"><input id="pq" placeholder="Cari nama, HP, nomor rekening / e-wallet…" value="${esc(plgQ)}" style="flex:1"><span class="muted small">${list.length} pelanggan</span></div>
       <div class="row" style="margin-bottom:10px;gap:8px;align-items:center"><span class="small muted">Urutkan:</span><div class="urut-box" id="p-urut"><button data-u="trx" class="${plgUrut === 'trx' ? 'on' : ''}">Jumlah Transaksi Terbanyak</button><button data-u="nominal" class="${plgUrut === 'nominal' ? 'on' : ''}">Total Nominal Terbesar</button><button data-u="admin" class="${plgUrut === 'admin' ? 'on' : ''}">Biaya Admin Terbesar</button></div></div>
       ${!full ? '<div class="alert">🔒 Nomor rekening disamarkan untuk kasir. Nomor lengkap otomatis terisi saat dipakai di transaksi.</div>' : ''}
@@ -817,7 +828,9 @@
     const isNew = !p;
     const full = App.can('pelanggan.full');
     const edit = isNew || full;
-    p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), nama: '', hp: '', catatan: '', langganan: false, akun: [] };
+    const curOutlet = App.outletId();
+    const pilihOutlet = isNew && (!curOutlet || curOutlet === 'all');
+    p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), outletId: pilihOutlet ? '' : curOutlet, nama: '', hp: '', catatan: '', langganan: false, akun: [] };
     const akunRow = (a) => `<div class="grid" style="grid-template-columns:110px 1fr 1.3fr 1.3fr 36px;gap:6px;margin-bottom:6px" data-a="${a.id}">
       <select data-f="jenis" ${edit ? '' : 'disabled'}><option value="bank" ${a.jenis === 'bank' ? 'selected' : ''}>Bank</option><option value="ewallet" ${a.jenis === 'ewallet' ? 'selected' : ''}>E-wallet</option></select>
       <input data-f="penyedia" list="dl-peny" placeholder="BRI / DANA" value="${esc(a.penyedia)}" ${edit ? '' : 'disabled'}>
@@ -828,6 +841,7 @@
     App.modal(isNew ? 'Pelanggan baru' : p.nama, `<datalist id="dl-peny">${[...BANKS, ...EWALLETS].map((x) => `<option value="${x}">`).join('')}</datalist>
       <div class="grid g2"><label class="f">Nama<input id="c-n" value="${esc(p.nama)}" ${edit ? '' : 'disabled'}></label><label class="f">No. HP / WhatsApp<input id="c-h" value="${esc(p.hp)}" ${edit ? '' : 'disabled'}></label>
       <label class="f" style="grid-column:1/-1">Catatan<input id="c-c" value="${esc(p.catatan)}" ${edit ? '' : 'disabled'}></label>
+      ${pilihOutlet ? `<label class="f" style="grid-column:1/-1">Outlet<select id="c-o">${App.outletsOf('all').map((o) => `<option value="${o.id}">${esc(o.nama)}</option>`).join('')}</select></label>` : ''}
       <label class="row small"><input type="checkbox" id="c-l" ${p.langganan ? 'checked' : ''} ${edit ? '' : 'disabled'}> Pelanggan langganan</label></div>
       <h3 style="margin-top:14px">Rekening & e-wallet</h3><div id="c-akun">${p.akun.map(akunRow).join('')}</div>${edit ? '<button class="btn sm" id="c-add">+ Tambah rekening / e-wallet</button>' : ''}
       ${hist.length ? `<h3 style="margin-top:14px">10 transaksi terakhir</h3><table class="t"><tbody>${hist.map((t) => `<tr><td class="small">${fmtTglJam(t.waktu)}</td><td>${esc(menuById(t.menu).nama)}</td><td class="num">${rp(t.total)}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -843,6 +857,7 @@
         if (sv) sv.onclick = () => {
           const orig = DB.pelanggan.find((x) => x.id === p.id);
           p.nama = $('#c-n', m).value.trim(); if (!p.nama) return toast('Isi nama', 'bad');
+          if (pilihOutlet) p.outletId = $('#c-o', m).value;
           p.hp = $('#c-h', m).value.trim(); p.catatan = $('#c-c', m).value; p.langganan = $('#c-l', m).checked;
           p.akun = $$('[data-a]', m).map((r) => {
             const old = orig && orig.akun.find((a) => a.id === r.dataset.a);
