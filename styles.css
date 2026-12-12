@@ -653,7 +653,7 @@ table.t tfoot td { background: var(--surface2); }
 .k-sin { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 2px solid color-mix(in srgb, var(--primary) 65%, var(--border)); border-radius: 13px; background: #F4F7F2; color: var(--muted); }
 .k-sin input { border: 0; background: transparent; box-shadow: none; flex: 1; padding: 12px 0; font-size: 14px; }
 .k-sin input:focus { box-shadow: none; }
-.k-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
+.k-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; } /* kategori bertumpuk ke bawah, tidak memanjang ke samping */
 .k-tab { border: 0; border-radius: 11px; padding: 11px; background: #F2F5F0; font-weight: 800; font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--text); }
 .k-tab.on { background: var(--primary); color: #fff; }
 .k-list { background: var(--surface); border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 360px); min-height: 360px; overflow-y: auto; }

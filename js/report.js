@@ -414,6 +414,9 @@
 
   /* =================== RIWAYAT TRANSAKSI =================== */
   const RW = { d1: '', d2: '', q: '', page: 1, menu: '' };
+  /* tombol cepat periode Riwayat: hari ini, kemarin, 7 hari, bulan ini */
+  const rwRange = (k) => { const t = dstr(); if (k === 'kemarin') { const y = addDays(t, -1); return [y, y]; } return [k === 'hari' ? t : k === '7' ? addDays(t, -6) : t.slice(0, 7) + '-01', t]; };
+  const rwChip = () => ['hari', 'kemarin', '7', 'bulan'].find((k) => { const r = rwRange(k); return r[0] === RW.d1 && r[1] === RW.d2; }) || '';
   App.views.riwayat = (el) => {
     if (!RW.d1) RW.d1 = RW.d2 = dstr();
     if (App.cloud && App.cloud.on && App.cloud.loadedFrom && RW.d1 < App.cloud.loadedFrom && App.cloud.ensureRange) {
@@ -436,7 +439,7 @@
         <input id="rw-q" placeholder="Cari invoice / barang / pelanggan…" value="${esc(RW.q)}" style="flex:1;min-width:200px">
         <select id="rw-m"><option value="">Semua menu</option>${MENU.map((m) => `<option value="${m.id}" ${RW.menu === m.id ? 'selected' : ''}>${m.ic} ${esc(m.nama)}</option>`).join('')}</select>
         <input type="date" id="rw-d1" value="${RW.d1}"><span>s/d</span><input type="date" id="rw-d2" value="${RW.d2}">
-        <div class="chips">${[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini']].map(([k, n]) => `<span class="chip" data-rp="${k}">${n}</span>`).join('')}</div></div>
+        <div class="chips">${[['hari', 'Hari ini'], ['kemarin', 'Kemarin'], ['7', '7 hari'], ['bulan', 'Bulan ini']].map(([k, n]) => `<span class="chip${rwChip() === k ? ' on' : ''}" data-rp="${k}">${n}</span>`).join('')}</div></div>
         <div class="row small" style="margin:10px 0"><span><b>${aktif.length}</b> transaksi</span><span>Nilai <b>${rp(sum(aktif, (t) => t.total))}</b></span>${showLaba ? `<span>Laba <b>${rp(sum(aktif, (t) => sum(App.lines(t), (l) => l.laba)))}</b></span>` : ''}${list.length - aktif.length ? `<span class="muted">${list.length - aktif.length} dibatalkan</span>` : ''}</div>
         ${list.length ? App.trxTable(list.slice((RW.page - 1) * per, RW.page * per), { outletCol: outlet === 'all' }) : '<p class="muted">Tidak ada transaksi.</p>'}
         <div class="row" style="margin-top:10px"><span class="small muted">Hal ${RW.page} dari ${pages} (total ${list.length})</span><span class="grow"></span><button class="btn sm" id="rw-prev" ${RW.page <= 1 ? 'disabled' : ''}>‹ Prev</button><button class="btn sm" id="rw-next" ${RW.page >= pages ? 'disabled' : ''}>Next ›</button></div></div>`;
@@ -447,7 +450,7 @@
     $('#rw-m', el).onchange = (e) => { RW.menu = e.target.value; RW.page = 1; re(); };
     $('#rw-d1', el).onchange = (e) => { RW.d1 = e.target.value; if (RW.d2 < RW.d1) RW.d2 = RW.d1; RW.page = 1; re(); };
     $('#rw-d2', el).onchange = (e) => { RW.d2 = e.target.value; RW.page = 1; re(); };
-    $$('[data-rp]', el).forEach((c) => (c.onclick = () => { const t = dstr(); RW.d2 = t; RW.d1 = c.dataset.rp === 'hari' ? t : c.dataset.rp === '7' ? addDays(t, -6) : t.slice(0, 7) + '-01'; RW.page = 1; re(); }));
+    $$('[data-rp]', el).forEach((c) => (c.onclick = () => { const r = rwRange(c.dataset.rp); RW.d1 = r[0]; RW.d2 = r[1]; RW.page = 1; re(); }));
     $('#rw-prev', el).onclick = () => { RW.page--; re(); };
     $('#rw-next', el).onclick = () => { RW.page++; re(); };
     $('#rw-csv', el).onclick = () => App.csv(`riwayat-${RW.d1}_${RW.d2}.csv`, [['Waktu', 'No', 'Outlet', 'Menu', 'Keterangan', 'Bayar admin', 'Nominal', 'Admin', 'Total', ...(showLaba ? ['Modal', 'Laba'] : []), 'Kasir', 'Status'], ...list.map((t) => [fmtTglJam(t.waktu), t.no, App.outletName(t.outletId), menuById(t.menu).nama, App.trxKet(t), App.viaNama(t), t.nominal, t.admin, t.total, ...(showLaba ? [t.modal, t.laba] : []), App.userName(t.kasirId), t.status])]);
