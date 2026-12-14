@@ -67,10 +67,10 @@
     if (!K || K.outlet !== outlet) K = newK(outlet);
     SAL = App.saldoNow(outlet).saldo;
     const hist = ppobHist(outlet);
-    const blanks = DB.barang.filter((b) => b.blank);
+    const blanks = DB.barang.filter((b) => b.blank && App.diOutlet(b, outlet));
     const prodSP = DB.produkSP.filter((p) => p.aktif !== false);
     const P = K.p;
-    const kats = App.katBarang().filter((k) => k.id !== 'service' && DB.barang.some((b) => b.kat === k.id && !b.blank && !b.sparepart));
+    const kats = App.katBarang().filter((k) => k.id !== 'service' && DB.barang.some((b) => b.kat === k.id && !b.blank && !b.sparepart && App.diOutlet(b, outlet)));
     el.innerHTML = `${shiftAlert(outlet)}
       <div class="k-bar" ${K.bar ? '' : 'hidden'}>
         <div class="k-row">
@@ -619,7 +619,7 @@
     SAL = App.saldoNow(outlet).saldo;
     const tek = DB.users.filter((x) => x.aktif && x.outletId === outlet && x.role !== 'owner');
     if (!S.service.teknisi) S.service.teknisi = (tek.find((x) => x.jabatan === 'Service') || tek[0] || {}).id;
-    const parts = DB.barang.filter((b) => b.sparepart);
+    const parts = DB.barang.filter((b) => b.sparepart && App.diOutlet(b, outlet));
     f.innerHTML = `<div class="grid g2">${plgSearchHTML()}<label class="f">No. HP konsumen<input id="sv-hp" inputmode="tel" value="${esc(S.hp || '')}"></label>
         <label class="f">Nama konsumen<input id="sv-nama" value="${esc(S.service.nama || '')}"></label>
         <label class="f">Perangkat (merk & tipe)<input id="sv-perangkat" value="${esc(S.service.perangkat || '')}"></label>

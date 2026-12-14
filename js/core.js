@@ -89,6 +89,7 @@ App.migrate = () => {
   /* tema merah maroon diganti tema Hitam Putih (id 'mu') */
   (DB.users || []).forEach((u) => { if (u.theme === 'maroon') u.theme = 'mu'; if (u.theme === 'pink') u.theme = 'orange'; });
   App.syncKategori();
+  if (!(App.cloud && App.cloud.on) && !App.ARTIFACT) App.kunciHarga(DB.outlets);
 };
 
 const MENU = [
@@ -135,7 +136,28 @@ App.load = () => {
   return DB;
 };
 /* backup: unduh file JSON + catat waktu backup terakhir */
-App.unduhBackup = async () => { const ok = await App.download(`backup-mu-erp-${dstr()}.json`, JSON.stringify(DB), 'application/json'); if (ok !== false) { DB.settings.lastBackup = new Date().toISOString(); App.save(); } return ok; };
+/* Simpan backup sebagai file di perangkat yang sedang dipakai. Chrome / Edge di PC: pilih sendiri folder & nama
+   filenya; HP dan browser lain: file masuk ke folder Download. Owner mode online: SEMUA data diambil dari server;
+   selain owner hanya data yang sedang dimuat aplikasi. */
+App.unduhBackup = async (onInfo = () => {}) => {
+  const d = new Date(), nama = `Backup-MU-Komunika-${dstr()}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  let fh = null;
+  if (window.showSaveFilePicker && !App.ARTIFACT) {
+    try { fh = await window.showSaveFilePicker({ suggestedName: nama, types: [{ description: 'File backup MU Komunika', accept: { 'application/json': ['.json'] } }] }); }
+    catch (e) { if (e.name === 'AbortError') return false; } /* pemilih folder tidak bisa dipakai → unduh biasa */
+  }
+  try {
+    onInfo('Mengambil data…');
+    const isi = App.cloud && App.cloud.on && App.cloud.semuaData && App.user().role === 'owner' ? await App.cloud.semuaData((n) => onInfo(`Mengambil data… ${fmtNum(n)} baris`)) : DB;
+    const teks = JSON.stringify({ ...isi, backup: { waktu: d.toISOString(), oleh: App.user()?.nama || '' } });
+    onInfo('Menyimpan file…');
+    if (fh) { const w = await fh.createWritable(); await w.write(teks); await w.close(); }
+    else if ((await App.download(nama, teks, 'application/json')) === false) return false;
+    DB.settings.lastBackup = new Date().toISOString(); App.log('backup data', nama); App.save();
+    const hasil = { nama: fh ? fh.name : nama, ukuran: new Blob([teks]).size, transaksi: isi.transaksi.length, barang: isi.barang.length, pilih: !!fh };
+    return hasil;
+  } catch (e) { console.warn('backup gagal', e); toast('Backup gagal: ' + (e.message || e) + '. Coba lagi.', 'bad'); return false; }
+};
 /* pulihkan dari file backup (dipakai di Pengaturan & halaman login) */
 App.pulihkanBackup = (file) => new Promise((res) => { const r = new FileReader(); r.onload = async () => { try { const d = JSON.parse(r.result); if (!d.users || !d.transaksi) throw new Error('format'); if (!(await App.ask(`Ganti data di browser ini dengan isi backup (${d.users.length} pengguna, ${d.transaksi.length} transaksi)?`, { ok: 'Pulihkan', danger: true }))) return res(false); App.ls.set(DB_KEY, JSON.stringify(d)); location.reload(); } catch (e) { toast('File backup tidak valid', 'bad'); res(false); } }; r.readAsText(file); });
 App.log = (aksi, detail) => {
@@ -306,51 +328,110 @@ App.stokBadge = (b, o, withQty = false) => {
   const st = (b.stok || {})[o] || 0, s = App.stokStatus(b, o);
   return s === 'habis' ? '<span class="badge st-habis">HABIS</span>' : s === 'restock' ? `<span class="badge st-restock">${withQty ? 'Sisa ' + st + ' · ' : ''}RESTOCK</span>` : `<span class="badge good">${withQty ? st + ' · ' : ''}Aman</span>`;
 };
-/* Lapisan FIFO stok tersisa. Setiap barang masuk (pembelian / restock) menyimpan harga modal & jual sendiri.
-   Barang lama terjual duluan, jadi sisa stok selalu milik barang masuk terbaru. Harga sebelum b.hargaT
-   (terakhir diubah manual) dianggap harga dasar barang. */
+/* HARGA PER TOKO — b.harga[outlet] = { modal, jual, t, m0 }
+   jual  : harga jual di toko itu. TETAP sampai ada orang yang mengubahnya (Edit produk / Tambah stok); tidak ikut
+           berubah karena stok lama habis, transaksi dibatalkan, atau harga diubah di toko lain.
+   modal : modal dasar; modal yang dihitung tetap FIFO dari stok masuk (pembelian / restock) sesudah m0.
+   t     : waktu harga terakhir ditetapkan (dipakai saat menggabungkan perubahan dari beberapa HP). */
+App.hargaRec = (b, o) => (b.harga && b.harga[o]) || null;
 App.fifoLayers = (b, o) => {
   const st = Math.max(0, (b.stok || {})[o] || 0);
-  const t0 = b.hargaT || '';
+  const H = App.hargaRec(b, o);
+  const t0 = H ? H.m0 || '' : b.hargaT || '';
   const ins = DB.mutasiStok.filter((m) => m.barangId === b.id && m.outletId === o && m.qty > 0 && m.modal != null && m.waktu > t0).sort((x, y) => x.waktu.localeCompare(y.waktu));
   let rem = st;
   const L = [];
   for (let i = ins.length - 1; i >= 0 && rem > 0; i--) { const q = Math.min(rem, ins[i].qty); L.unshift({ qty: q, modal: +ins[i].modal || 0, jual: ins[i].jual != null ? +ins[i].jual : b.hargaJual, waktu: ins[i].waktu, ref: ins[i].ref }); rem -= q; }
-  if (rem > 0) L.unshift({ qty: rem, modal: b.hargaBeli, jual: b.hargaJual, base: true });
+  if (rem > 0) L.unshift({ qty: rem, modal: H ? H.modal : b.hargaBeli, jual: H ? H.jual : b.hargaJual, base: true });
   return { layers: L, last: ins[ins.length - 1] };
 };
-/* harga aktif = lapisan tertua yang masih ada stoknya */
+/* harga yang dipakai Kasir di toko o: modal = lapisan FIFO tertua, jual = harga tetap toko itu */
 App.hargaAktif = (b, o) => {
   if (!o || o === 'all') return { modal: b.hargaBeli, jual: b.hargaJual, lapis: 0 };
+  const H = App.hargaRec(b, o);
   const { layers, last } = App.fifoLayers(b, o);
-  const a = layers[0] || (last ? { modal: +last.modal || 0, jual: last.jual != null ? +last.jual : b.hargaJual } : { modal: b.hargaBeli, jual: b.hargaJual });
-  return { modal: a.modal, jual: a.jual, lapis: layers.length };
+  const a = layers[0] || (last ? { modal: +last.modal || 0, jual: last.jual != null ? +last.jual : b.hargaJual } : { modal: H ? H.modal : b.hargaBeli, jual: b.hargaJual });
+  return { modal: a.modal, jual: H ? H.jual : a.jual, lapis: new Set(layers.map((l) => l.modal)).size };
 };
+/* toko yang dipengaruhi saat mengedit barang: toko yang sedang dipilih, atau semua toko satu pembukuan */
+App.tokoEdit = (b) => App.outletsOf(App.outletId()).map((o) => o.id).filter((o) => App.outletId() !== 'all' || App.diOutlet(b, o));
 /* harga yang tampil untuk diedit: harga aktif di toko yang dipilih (atau toko pertama yang masih ada stoknya) */
 App.hargaEdit = (b) => {
-  const cur = App.outletId();
-  const o = cur && cur !== 'all' ? cur : (DB.outlets.find((x) => ((b.stok || {})[x.id] || 0) > 0) || {}).id;
+  const ls = App.tokoEdit(b), o = ls.find((x) => ((b.stok || {})[x] || 0) > 0) || ls[0];
   return o ? App.hargaAktif(b, o) : { modal: b.hargaBeli, jual: b.hargaJual };
 };
-/* ubah harga manual: berlaku langsung di SEMUA toko (harga stok masuk lama tidak dipakai lagi) */
-App.setHarga = (b, beli, jual) => {
-  const beda = beli !== b.hargaBeli || jual !== b.hargaJual || DB.outlets.some((o) => { const h = App.hargaAktif(b, o.id); return h.modal !== beli || h.jual !== jual; });
-  b.hargaBeli = beli; b.hargaJual = jual;
-  if (beda) {
-    /* jam HP bisa terlambat: pastikan tanda waktu harga baru selalu sesudah stok masuk terakhir barang ini,
-       supaya harga lama dari stok masuk tidak menimpa harga yang baru diedit */
-    let t = new Date().toISOString();
-    DB.mutasiStok.forEach((m) => { if (m.barangId === b.id && m.waktu >= t) t = new Date(new Date(m.waktu).getTime() + 1).toISOString(); });
-    b.hargaT = t;
-  }
+/* tanda waktu harga baru selalu sesudah harga sebelumnya, walau jam HP terlambat */
+const sesudah = (t, lama) => (lama && lama >= t ? new Date(new Date(lama).getTime() + 1).toISOString() : t);
+/* harga jual baru di satu toko (modal FIFO tidak diubah) */
+App.setJual = (b, o, jual) => {
+  const H = App.hargaRec(b, o), ha = App.hargaAktif(b, o);
+  if (H && H.jual === jual) return false;
+  b.harga = { ...(b.harga || {}), [o]: { modal: H ? H.modal : b.hargaBeli, jual, m0: H ? H.m0 || '' : b.hargaT || '', t: sesudah(new Date().toISOString(), H && H.t) } };
+  return ha.jual !== jual;
+};
+/* ubah harga manual di toko-toko yang disebut saja (toko lain tidak ikut berubah) */
+App.setHarga = (b, beli, jual, outs) => {
+  let beda = false;
+  outs.forEach((o) => {
+    const ha = App.hargaAktif(b, o);
+    if (ha.modal !== beli) {
+      const H = App.hargaRec(b, o);
+      let m0 = sesudah(new Date().toISOString(), H && H.t);
+      DB.mutasiStok.forEach((m) => { if (m.barangId === b.id && m.outletId === o) m0 = sesudah(m0, m.waktu); });
+      b.harga = { ...(b.harga || {}), [o]: { modal: beli, jual, m0, t: m0 } };
+      beda = true;
+    } else if (App.setJual(b, o, jual)) beda = true;
+  });
   return beda;
+};
+/* kunci harga yang sekarang berlaku untuk barang yang belum punya harga per toko (data lama) */
+App.kunciHarga = (outs) => {
+  let n = 0;
+  DB.barang.forEach((b) => outs.forEach((o) => {
+    if (!App.diOutlet(b, o.id)) return;
+    const H = App.hargaRec(b, o.id);
+    /* diedit dari aplikasi versi lama sesudah harga dikunci → pakai harga editan itu */
+    if (H && !(b.hargaT && b.hargaT > H.t)) return;
+    const rec = H ? { modal: b.hargaBeli, jual: b.hargaJual, m0: b.hargaT, t: b.hargaT } : { modal: b.hargaBeli, jual: App.hargaAktif(b, o.id).jual, m0: b.hargaT || '', t: b.hargaT || '2026-01-01T00:00:00.000Z' };
+    b.harga = { ...(b.harga || {}), [o.id]: rec }; n++;
+  }));
+  return n;
+};
+
+/* BARANG PER TOKO — satu data barang bisa dipakai beberapa toko. Nama / kategori yang diubah di satu toko
+   tidak boleh mengubah toko lain: barang dipisah dulu menjadi data milik toko itu sendiri (stok & modal ikut pindah). */
+App.dipakaiLain = (b, o) => DB.outlets.some((x) => x.id !== o && App.diOutlet(b, x.id));
+App.ketengDari = (b, o) => { const ls = DB.barang.filter((x) => x.induk === b.id); return o && o !== 'all' ? ls.find((x) => App.diOutlet(x, o)) : ls[0]; };
+App.pisahBarang = (b, o) => {
+  if (!App.dipakaiLain(b, o)) return b;
+  const ket = App.ketengDari(b, o), ha = App.hargaAktif(b, o), { layers } = App.fifoLayers(b, o), q = (b.stok || {})[o] || 0;
+  const { stok, harga, hargaT, ...sisa } = b;
+  const nb = { ...JSON.parse(JSON.stringify(sisa)), id: uid(), outlets: [o], hargaBeli: ha.modal, hargaJual: ha.jual, stok: { [o]: q }, harga: { [o]: { modal: ha.modal, jual: ha.jual, m0: '', t: new Date().toISOString() } } };
+  const now = Date.now(), by = App.user()?.id;
+  const mut = (id, qty, i, x) => DB.mutasiStok.push({ id: uid(), barangId: id, outletId: o, qty, ...x, sumber: 'pisah data toko', ket: 'Nama barang khusus ' + App.outletName(o), waktu: new Date(now + i).toISOString(), userId: by });
+  if (q) mut(b.id, -q, 0);
+  if (q > 0) layers.forEach((l, i) => mut(nb.id, l.qty, i + 1, { modal: l.modal })); else if (q < 0) mut(nb.id, q, 1);
+  b.outlets = (Array.isArray(b.outlets) ? b.outlets : DB.outlets.map((x) => x.id)).filter((x) => x !== o);
+  b.stok[o] = 0;
+  DB.barang.push(nb);
+  if (ket) { const nk = App.pisahBarang(ket, o); nk.induk = nb.id; }
+  return nb;
+};
+/* hapus barang dari satu toko saja; datanya baru benar-benar dihapus bila tidak dipakai toko mana pun */
+App.lepasBarang = (b, o) => {
+  const q = (b.stok || {})[o] || 0;
+  if (q) { DB.mutasiStok.push({ id: uid(), barangId: b.id, outletId: o, qty: -q, sumber: 'hapus barang', ket: 'Dihapus dari ' + App.outletName(o), waktu: new Date().toISOString(), userId: App.user()?.id }); b.stok[o] = 0; }
+  b.outlets = (Array.isArray(b.outlets) ? b.outlets : DB.outlets.map((x) => x.id)).filter((x) => x !== o);
+  if (DB.outlets.some((x) => App.diOutlet(b, x.id))) return false;
+  DB.barang = DB.barang.filter((x) => x.id !== b.id); DB.barang.forEach((x) => { if (x.induk === b.id) delete x.induk; });
+  return true;
 };
 /* total modal FIFO untuk qty yang terjual */
 App.fifoModal = (b, o, qty) => {
   const { layers } = App.fifoLayers(b, o);
   let rem = qty, tot = 0;
   for (const l of layers) { if (rem <= 0) break; const q = Math.min(rem, l.qty); tot += q * l.modal; rem -= q; }
-  if (rem > 0) tot += rem * (layers.length ? layers[layers.length - 1].modal : b.hargaBeli);
+  if (rem > 0) tot += rem * (layers.length ? layers[layers.length - 1].modal : App.hargaAktif(b, o).modal);
   return tot;
 };
 /* rokok keteng: stok bisa dijual = stok batang + bungkus induk × isi (12 / 16 / 20) */

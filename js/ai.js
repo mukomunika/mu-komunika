@@ -64,7 +64,7 @@
     if (/stok|restock|habis|belanja/.test(s)) {
       const outs = App.outletsOf(outlet);
       const katF = KATEGORI.find((k) => s.includes(k.nama.toLowerCase()) || s.includes(k.id));
-      if (katF && !/restock|habis/.test(s)) return `Stok ${katF.nama}:\n` + DB.barang.filter((b) => b.kat === katF.id).map((b) => `• ${b.nama}: ${outs.map((o) => `${o.nama.replace('MU Komunika ', '')} ${b.stok[o.id] || 0}`).join(', ')} — jual ${rp(b.hargaJual)}`).join('\n');
+      if (katF && !/restock|habis/.test(s)) return `Stok ${katF.nama}:\n` + DB.barang.filter((b) => b.kat === katF.id && App.diOutlets(b, outs)).map((b) => `• ${b.nama}: ${outs.map((o) => `${o.nama.replace('MU Komunika ', '')} ${b.stok[o.id] || 0}`).join(', ')} — jual ${rp(b.hargaJual)}`).join('\n');
       const low = []; DB.barang.forEach((b) => outs.forEach((o) => { if (App.diOutlet(b, o.id) && (b.stok[o.id] || 0) <= b.min) low.push(`• ${b.nama} (${o.nama.replace('MU Komunika ', '')}): sisa ${b.stok[o.id] || 0}, min ${b.min}`); }));
       return low.length ? `Perlu restock (${low.length}):\n${low.slice(0, 40).join('\n')}` : 'Semua stok di atas batas minimum.';
     }
@@ -100,7 +100,7 @@
     const today = dstr();
     const ctx = { tanggal: today, pengguna: { nama: u.nama, peran: ROLE_NAMA[u.role], outlet: App.outletName(u.outletId) }, kategori: KATEGORI.map((k) => k.nama), tarifAdmin: DB.tarif, sop: SOP };
     const outs = App.outletsOf(outlet);
-    ctx.stok = DB.barang.map((b) => ({ nama: b.nama, kategori: katNama(b.kat), hargaJual: b.hargaJual, min: b.min, stok: Object.fromEntries(outs.map((o) => [o.nama, b.stok[o.id] || 0])) }));
+    ctx.stok = DB.barang.filter((b) => App.diOutlets(b, outs)).map((b) => ({ nama: b.nama, kategori: katNama(b.kat), hargaJual: App.hargaAktif(b, (outs.find((o) => App.diOutlet(b, o.id)) || outs[0]).id).jual, min: b.min, stok: Object.fromEntries(outs.map((o) => [o.nama, b.stok[o.id] || 0])) }));
     ctx.produkSP = DB.produkSP.filter((p) => p.aktif !== false).map((p) => ({ nama: p.nama, jenis: p.jenis, hargaJual: p.jual }));
     if (App.can('laporan')) {
       const d1 = addDays(today, -59);

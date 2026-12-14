@@ -60,6 +60,7 @@
       if (!t) { if (opt.nolkanSisanya && cur) { tambah(b, -cur, { sumber: 'penyesuaian stok (tidak ada di file)' }); rep.dinolkan++; } return; }
       if (cur) tambah(b, -cur, { sumber: 'penyesuaian stok (sinkron file)' });
       if (t.qty > 0) tambah(b, t.qty, { sumber: 'stok opname (sinkron file)', modal: t.beli ?? ha.modal ?? b.hargaBeli, jual: t.jual ?? ha.jual ?? b.hargaJual });
+      if (t.jual) App.setJual(b, outlet, t.jual);
     });
     rep.barangDiset = target.size;
     rep.totalStok = sum(DB.barang, (b) => Math.max(0, b.stok[outlet] || 0));
