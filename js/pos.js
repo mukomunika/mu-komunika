@@ -443,7 +443,7 @@
           <div>${lbl('Sumber dana (akun Aset Digital)')}<div class="bk-in">${App.ic('wallet', 16)}<select id="tf-dari">${asetOpts(tf.dari, '-- Pilih akun --')}</select></div></div>
           <div class="bk-2"><div>${lbl('Nominal transfer')}${inRp('tf-n', tf.nominal)}</div><div>${lbl('Admin bank (potongan)', '', true)}${inRp('tf-bb', tf.bb, true)}<div class="bk-note">*Saldo terpotong: nominal + ini</div></div></div>
           <div>${lbl('Biaya admin (tagih ke user)')}${inRp('tf-a', tf.admin)}</div>
-          <div class="bk-act"><button class="btn primary" id="tf-go">${App.ic('send', 16)} Proses transfer (cash)</button><button class="btn c-purple" id="tf-split">${App.ic('split', 16)} Split / QRIS</button></div></div>
+          <div class="bk-act"><button class="btn primary" id="tf-go" data-enter>${App.ic('send', 16)} Proses transfer (cash)</button><button class="btn c-purple" id="tf-split">${App.ic('split', 16)} Split / QRIS</button></div></div>
       </section>
       <section class="bk-card" id="bk-tk">
         <div class="bk-l"><div class="bk-t tarik"><span class="ti">${App.ic('download', 19)}</span><div><b>Tarik Tunai</b><span>Gesek EDC / tarik dari pelanggan</span></div></div>
@@ -458,7 +458,7 @@
           <div class="bk-2"><div>${lbl('Nominal ditarik')}${inRp('tk-n', tk.nominal)}</div><div>${lbl('Admin bank (potongan luar)', '', true)}${inRp('tk-bb', tk.bb, true)}</div></div>
           <div>${lbl('Biaya admin (jasa)')}${inRp('tk-a', tk.admin)}</div>
           ${tk.via === 'split' ? `<div class="bk-2"><div>${lbl('Jasa dibayar tunai')}${inRp('tk-c', tk.cash)}</div><div>${lbl('Jasa via QRIS')}${inRp('tk-s', tk.qris)}</div></div><div>${lbl('QRIS masuk ke')}<div class="bk-in">${App.ic('qr', 16)}<select id="tk-qk">${optK(qrisKanal(), tk.qk)}</select></div></div>` : ''}
-          <div class="bk-act" style="grid-template-columns:1fr"><button class="btn primary" id="tk-go">${App.ic('download', 16)} Proses tarik tunai</button></div></div>
+          <div class="bk-act" style="grid-template-columns:1fr"><button class="btn primary" id="tk-go" data-enter>${App.ic('download', 16)} Proses tarik tunai</button></div></div>
       </section>
       <section class="bk-card" id="bk-gs">
         <div class="bk-l"><div class="bk-t gesek"><span class="ti">${App.ic('card', 19)}</span><div><b>Gesek Tunai (EDC)</b><span>Gesek kartu, uang tunai diserahkan</span></div></div>
@@ -728,7 +728,7 @@
         <label class="f">Laba<input id="c-laba" data-money value="${r.laba < 0 ? '-' : ''}${fmtNum(Math.abs(r.laba))}"></label></div>
         <p class="small muted" style="margin:4px 0 0">Ubah salah satu, yang lain menyesuaikan. Sistem: modal ${rp(r.modalSistem)} · laba ${rp(r.labaSistem)}.</p>` : ''}
     </div>` : ''}
-    <button class="btn primary block" id="pos-save" style="margin-top:12px;padding:12px">${App.ic('check', 16)} Simpan & cetak nota</button>
+    <button class="btn primary block" id="pos-save" data-enter style="margin-top:12px;padding:12px">${App.ic('check', 16)} Simpan & cetak nota</button>
     <button class="btn block" id="pos-reset" style="margin-top:8px">Batal / kosongkan</button>`;
     App.moneyInputs(el);
     $('#pos-save').onclick = () => save(outlet);

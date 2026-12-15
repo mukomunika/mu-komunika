@@ -548,6 +548,36 @@ App.modal = (title, body, { wide = false, foot = '', onMount } = {}) => {
   if (onMount) onMount(m, close);
   return { el: m, close };
 };
+/* ENTER = SIMPAN. Menekan Enter di kolom isian menjalankan tombol final:
+   - di jendela (modal): tombol utama di bawah (Simpan / OK / Proses), atau satu-satunya tombol utama di isinya
+   - di halaman (BRILink, Service): tombol bertanda data-enter terdekat
+   Kolom yang punya aturan Enter sendiri (scan barcode, cari produk, chat AI) tidak diganggu. */
+App.tombolFinal = (el) => {
+  const tampil = (b) => b && !b.disabled && b.offsetParent !== null;
+  const bg = el.closest('.modal-bg');
+  if (bg) {
+    if (bg !== $('#modal-root').lastElementChild) return null;
+    const f = [...bg.querySelectorAll('.modal-f .btn.primary')].filter(tampil);
+    if (f.length) return f.length === 1 ? f[0] : null;
+    const b = [...bg.querySelectorAll('.modal-b .btn.primary')].filter(tampil);
+    return b.length === 1 ? b[0] : null;
+  }
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const b = [...p.querySelectorAll('[data-enter]')].filter(tampil);
+    if (b.length) return b.length === 1 ? b[0] : null;
+  }
+  return null;
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  const t = e.target;
+  if (!t || t.tagName !== 'INPUT' || /^(checkbox|radio|file|button|submit|range|color)$/.test(t.type)) return;
+  const b = App.tombolFinal(t);
+  if (!b) return;
+  e.preventDefault();
+  t.blur(); /* nilai terakhir disimpan dulu (onchange); halaman bisa digambar ulang */
+  setTimeout(() => { const x = b.isConnected ? b : b.id && document.getElementById(b.id); if (x && !x.disabled) x.click(); }, 0);
+});
 /* PIN: di halaman Claude disimpan sebagai hash (data bersama bisa dibaca semua staf) */
 App.hashPin = async (pin, salt) => {
   const s = `${salt}:${pin}:mu-komunika`;
