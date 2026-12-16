@@ -64,7 +64,7 @@
   }
 
   function outlet(box, u, rerender) {
-    box.innerHTML = App.outletsBoleh().map((o) => `<div class="card" data-o="${o.id}"><h3 class="row"><img src="${App.logoOf(o.id)}" alt="" style="width:34px;height:34px;border-radius:9px;object-fit:cover"> ${esc(o.nama)} <span class="badge">📒 ${esc(App.USAHA[o.usaha || 'mu'].nama)}</span></h3><div class="grid g3">
+    box.innerHTML = App.outletsBoleh().map((o) => `<div class="card" data-o="${o.id}"><h3 class="row"><img src="${App.logoOf(o.id)}" alt="" style="width:34px;height:34px;border-radius:9px;object-fit:cover"> ${esc(o.nama)} <span class="badge">📒 ${esc(App.usahaInfo(o.usaha || 'mu').nama)}</span></h3><div class="grid g3">
       <label class="f">Pembukuan / usaha<select data-f="usaha">${Object.entries(App.USAHA).map(([z, U]) => `<option value="${z}" ${(o.usaha || 'mu') === z ? 'selected' : ''}>${esc(U.nama)}</option>`).join('')}</select></label>
       <label class="f">Nama outlet<input data-f="nama" value="${esc(o.nama)}"></label>
       <label class="f">Alamat (tampil di struk)<input data-f="alamat" value="${esc(o.alamat)}"></label>

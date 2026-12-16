@@ -197,6 +197,8 @@ App.USAHA = {
   kasyaf: { nama: 'Kasyaf Komunika 23', logo: 'assets/logo-kasyaf.jpg' },
   athallah: { nama: 'Athallah Komunika', logo: 'assets/logo-athallah.jpg' },
 };
+/* pembukuan yang tidak dikenal (mis. outlet baru dengan nama usaha lain) tidak boleh membuat aplikasi gagal dibuka */
+App.usahaInfo = (z) => App.USAHA[z] || { nama: (DB && (DB.outlets.find((o) => o.usaha === z) || {}).nama) || 'Komunika', logo: 'assets/logo.jpg' };
 App.usahaOf = (oid) => { const o = DB.outlets.find((x) => x.id === oid); return (o && o.usaha) || 'mu'; };
 App.usaha = () => {
   const u = App.user();
@@ -211,12 +213,12 @@ App.usaha = () => {
 App.outletsOf = (o) => (!o || o === 'all' ? DB.outlets.filter((x) => (x.usaha || 'mu') === App.usaha()) : DB.outlets.filter((x) => x.id === o));
 App.inScope = (oid, o) => (!o || o === 'all' ? App.usahaOf(oid) === App.usaha() : oid === o);
 App.kanalAktif = () => DB.kanal.filter((k) => k.tipe === 'cash' || (k.usaha || 'mu') === App.usaha());
-App.logoOf = (oid) => { try { const o = oid && oid !== 'all' && DB && DB.outlets ? DB.outlets.find((x) => x.id === oid) : null; return (o && o.logo) || App.USAHA[o ? o.usaha || 'mu' : App.usaha()].logo; } catch (e) { return 'assets/logo.jpg'; } };
+App.logoOf = (oid) => { try { const o = oid && oid !== 'all' && DB && DB.outlets ? DB.outlets.find((x) => x.id === oid) : null; return (o && o.logo) || App.usahaInfo(o ? o.usaha || 'mu' : App.usaha()).logo; } catch (e) { return 'assets/logo.jpg'; } };
 App.outlets = () => DB.outlets;
 /* outlet & karyawan yang boleh diatur pengguna ini (owner terkunci hanya pembukuannya sendiri) */
 App.outletsBoleh = () => { const u = App.user(); return u && u.usahaAkses ? DB.outlets.filter((o) => (o.usaha || 'mu') === u.usahaAkses) : DB.outlets; };
 App.usersTerlihat = () => { const u = App.user(); return u && u.usahaAkses ? DB.users.filter((x) => App.usahaOf(x.outletId) === u.usahaAkses) : DB.users; };
-App.outletName = (id) => (id === 'all' ? 'Semua Outlet ' + App.USAHA[App.usaha()].nama : (DB.outlets.find((o) => o.id === id) || {}).nama || '-');
+App.outletName = (id) => (id === 'all' ? 'Semua Outlet ' + App.usahaInfo(App.usaha()).nama : (DB.outlets.find((o) => o.id === id) || {}).nama || '-');
 App.inOutlet = (oid) => { const cur = App.outletId(); return App.inScope(oid, cur); };
 App.userName = (id) => (DB.users.find((u) => u.id === id) || {}).nama || '-';
 App.kanal = (id) => DB.kanal.find((k) => k.id === id) || { id, nama: id === LUAR ? 'Luar toko (modal / prive owner)' : id };
