@@ -210,11 +210,16 @@
   Cloud.queue = () => { clearTimeout(timer); setStatus('saving'); timer = setTimeout(sync, 400); };
   const strip = (r) => ({ collection: r.collection, id: r.id, outlet_id: r.outlet_id, user_id: r.user_id, waktu: r.waktu, data: r.data });
   const isRls = (e) => e && (e.code === '42501' || /row-level security/i.test(e.message || ''));
-  /* jenis gagal: 'net' (internet / server tak terjangkau), 'auth' (sesi login habis), 'data' (server menolak data tertentu) */
+  /* jenis gagal:
+     'net'   = internet putus / server tidak terjangkau → kirim ulang semuanya nanti
+     'auth'  = sesi login habis → pulihkan sesi otomatis, bila gagal minta PIN (tanpa memuat ulang, data tetap aman)
+     'besar' = server menjawab tetapi tidak sanggup (kiriman terlalu besar / kehabisan waktu) → kiriman dipecah lebih kecil
+     'data'  = server menolak data tertentu → data itu disisihkan, data lain jalan terus */
   const jenisGagal = (e, status) => {
-    const m = String((e && (e.message || e)) || '');
-    if (status === 401 || /^PGRST30[0-9]$/.test((e && e.code) || '') || /jwt|refresh token|not authenticated|invalid claim/i.test(m)) return 'auth';
-    if (!e || !e.code || /failed to fetch|network|load failed|timeout|aborted|fetch/i.test(m) || status === 0 || status >= 500) return 'net';
+    const m = String((e && (e.message || e)) || ''), code = (e && e.code) || '';
+    if (status === 401 || /^PGRST30[0-9]$/.test(code) || /jwt|refresh token|not authenticated|invalid claim/i.test(m)) return 'auth';
+    if (status === 413 || status === 500 || status === 504 || code === '57014' || /too large|payload|statement timeout|canceling statement/i.test(m)) return 'besar';
+    if (!status || status === 502 || status === 503 || status === 408 || status === 429 || /failed to fetch|network|load failed|aborted/i.test(m)) return 'net';
     return 'data';
   };
   Cloud.gagal = []; /* data yang ditolak server: [{collection, id, ket, pesan, kode}] */
@@ -225,21 +230,60 @@
     Cloud.gagal.push({ collection: r.collection, id: r.id, ket: ket.trim(), pesan: (e && e.message) || String(e), kode: (e && e.code) || '' });
   };
 
+  /* kiriman dibatasi jumlah baris DAN ukuran, supaya tidak pernah ditolak server karena terlalu besar */
+  const MAX_BARIS = 100, MAX_BYTE = 600000;
   async function writeRows(rows, insert) {
-    for (let i = 0; i < rows.length; i += 400) {
-      const chunk = rows.slice(i, i + 400);
-      const q = Cloud.sb.from('records');
-      const { error, status } = insert ? await q.insert(chunk.map(strip)) : await q.upsert(chunk.map(strip));
-      if (!error || (insert && error.code === '23505' && chunk.length === 1)) { chunk.forEach((r) => { snap.set(keyOf(r.collection, r.id), r.sig); Cloud.gagal = Cloud.gagal.filter((x) => !(x.collection === r.collection && x.id === r.id)); }); continue; }
-      const jenis = isRls(error) ? 'data' : jenisGagal(error, status);
-      if (jenis !== 'data') { error.jenis = jenis; throw error; } /* internet / sesi login: kirim ulang semuanya nanti */
-      /* server menolak sebagian data: kirim satu per satu agar data lain tetap tersimpan */
-      if (chunk.length > 1) { for (const r of chunk) await writeRows([r], insert); continue; }
-      if (isRls(error)) { snap.set(keyOf(chunk[0].collection, chunk[0].id), chunk[0].sig); if (!warned) { warned = true; toast('Sebagian perubahan ditolak karena hak akses.', 'bad'); } continue; }
-      console.warn('data ditolak server', chunk[0].collection, chunk[0].id, error);
-      catatGagal(chunk[0], error); /* tetap di antrean, dicoba lagi nanti; data lain jalan terus */
+    let chunk = [], byte = 0;
+    for (const r of rows) {
+      const n = JSON.stringify(r.data).length + 200;
+      if (chunk.length && (chunk.length >= MAX_BARIS || byte + n > MAX_BYTE)) { await tulis(chunk, insert); chunk = []; byte = 0; }
+      chunk.push(r); byte += n;
     }
+    if (chunk.length) await tulis(chunk, insert);
   }
+  async function tulis(chunk, insert) {
+    const q = Cloud.sb.from('records');
+    const { error, status } = insert ? await q.insert(chunk.map(strip)) : await q.upsert(chunk.map(strip));
+    if (!error || (insert && error.code === '23505' && chunk.length === 1)) { chunk.forEach((r) => { snap.set(keyOf(r.collection, r.id), r.sig); Cloud.gagal = Cloud.gagal.filter((x) => !(x.collection === r.collection && x.id === r.id)); }); return; }
+    const jenis = isRls(error) ? 'data' : jenisGagal(error, status);
+    if (jenis === 'net' || jenis === 'auth') { error.jenis = jenis; throw error; } /* kirim ulang semuanya nanti */
+    /* terlalu besar / sebagian ditolak: pecah dua terus sampai ketemu data yang bermasalah, data lain tetap tersimpan */
+    if (chunk.length > 1) { const h = Math.ceil(chunk.length / 2); await tulis(chunk.slice(0, h), insert); await tulis(chunk.slice(h), insert); return; }
+    if (isRls(error)) { snap.set(keyOf(chunk[0].collection, chunk[0].id), chunk[0].sig); if (!warned) { warned = true; toast('Sebagian perubahan ditolak karena hak akses.', 'bad'); } return; }
+    console.warn('data ditolak server', chunk[0].collection, chunk[0].id, status, error);
+    catatGagal(chunk[0], error); /* tetap di antrean & dicoba lagi tiap menit; data lain jalan terus */
+  }
+
+  /* ---------- sesi login: pulihkan otomatis; bila tidak bisa, minta PIN di tempat (tanpa memuat ulang) ---------- */
+  async function pulihkanSesi() {
+    try {
+      const { data, error } = await Cloud.sb.auth.refreshSession();
+      return !error && data && data.session && data.session.user.id === Cloud.uid;
+    } catch (e) { return false; }
+  }
+  Cloud.masukLagi = () => {
+    if ($('#ml-p') || !App.user()) return; /* jendelanya sudah terbuka */
+    const me = App.user();
+    App.modal('Masuk lagi', `<p>Sesi login di perangkat ini berakhir. <b>Data yang belum terkirim tetap aman</b> dan langsung dikirim setelah Anda memasukkan PIN.</p>
+      <label class="f">Username<input id="ml-u" autocapitalize="none" value="${esc(me.username || App.ls.get('mu_last_user') || '')}" ${me.username ? 'disabled' : ''}></label>
+      <label class="f" style="margin-top:10px">PIN<input id="ml-p" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
+      <p class="small" id="ml-msg" style="color:var(--bad);min-height:18px"></p>`, {
+      foot: '<button class="btn primary" id="ml-go">Masuk</button>',
+      onMount: (m, close) => {
+        const go = async () => {
+          const pin = $('#ml-p', m).value, un = $('#ml-u', m).value.trim(); if (!pin || !un) return;
+          $('#ml-go', m).disabled = true; $('#ml-msg', m).textContent = '';
+          const { data, error } = await Cloud.sb.auth.signInWithPassword({ email: Cloud.email(un), password: pin });
+          if (error || !data.user) { $('#ml-go', m).disabled = false; $('#ml-p', m).value = ''; return ($('#ml-msg', m).textContent = error && /invalid/i.test(error.message) ? 'PIN salah' : error && /banned/i.test(error.message) ? 'Akun dinonaktifkan owner' : (error && error.message) || 'Gagal masuk'); }
+          if (data.user.id !== Cloud.uid) { await Cloud.sb.auth.signOut(); $('#ml-go', m).disabled = false; return ($('#ml-msg', m).textContent = 'Akun berbeda. Masuk dengan akun yang sama.'); }
+          close(); toast('Berhasil masuk lagi. Data dikirim…', 'good'); Cloud.queue();
+        };
+        $('#ml-go', m).onclick = go;
+        $('#ml-p', m).onkeydown = (e) => { if (e.key === 'Enter') go(); };
+        setTimeout(() => $('#ml-p', m) && $('#ml-p', m).focus(), 50);
+      },
+    });
+  };
 
   /* sebelum menyimpan barang yang sudah ada: ambil data terbaru di server lalu gabungkan */
   async function segarkanBarang(ups) {
@@ -288,6 +332,10 @@
     } catch (e) {
       console.warn('sync gagal', e);
       Cloud.lastErr = { jenis: e.jenis || jenisGagal(e), pesan: (e && e.message) || String(e), kode: (e && e.code) || '', t: new Date().toISOString() };
+      if (Cloud.lastErr.jenis === 'auth' && !Cloud.pulihJalan) {
+        Cloud.pulihJalan = true;
+        pulihkanSesi().then((ok) => { Cloud.pulihJalan = false; if (ok) Cloud.queue(); else Cloud.masukLagi(); });
+      }
       try { const pend = [...(now || new Map()).values()].filter((r) => !r.readOnly && snap.get(keyOf(r.collection, r.id)) !== r.sig).map((r) => ({ ...strip(r), ...(r.collection === 'barang' ? { base: dasar('barang', r.id) } : {}) })); App.ls.set('mu_pending_' + Cloud.uid, JSON.stringify(pend)); } catch (x) {}
       setStatus('offline');
       setTimeout(sync, 15000);
@@ -304,7 +352,7 @@
     const el = $('#sync-dot');
     if (!el) return;
     const auth = s === 'offline' && Cloud.lastErr && Cloud.lastErr.jenis === 'auth';
-    const m = { ok: ['good', '● Tersinkron'], saving: ['warn', '● Menyimpan…'], offline: ['bad', auth ? '● Sesi login habis — klik untuk masuk lagi' : '● Offline — dikirim ulang otomatis'], partial: ['bad', `● ${Cloud.gagal.length} data gagal terkirim — klik`], idle: ['', '● Cloud'] }[s];
+    const m = { ok: ['good', '● Tersinkron'], saving: ['warn', '● Menyimpan…'], offline: ['bad', auth ? '● Sesi berakhir — klik untuk masuk lagi' : '● Offline — dikirim ulang otomatis'], partial: ['bad', `● ${Cloud.gagal.length} data gagal terkirim — klik`], idle: ['', '● Cloud'] }[s];
     el.className = 'badge ' + m[0]; el.textContent = m[1];
     el.style.cursor = 'pointer'; el.title = 'Klik untuk melihat status penyimpanan';
     el.onclick = infoSync;
@@ -317,16 +365,16 @@
     const sebab = s === 'ok' ? 'Semua data sudah tersimpan di cloud.' : s === 'saving' ? 'Sedang mengirim data…'
       : s === 'partial' ? 'Sebagian besar data sudah tersimpan, tetapi server menolak data di bawah ini. Data lain tetap jalan normal.'
       : !e ? 'Belum ada keterangan.' : e.jenis === 'net' ? 'Perangkat ini tidak bisa menghubungi server (internet mati / lemah, atau server sedang gangguan). Data aman di perangkat ini dan dikirim otomatis begitu tersambung.'
-      : e.jenis === 'auth' ? 'Sesi login di perangkat ini sudah habis atau akun dinonaktifkan / PIN diganti owner. Data aman di perangkat ini; keluar lalu masuk lagi agar data terkirim.'
+      : e.jenis === 'auth' ? 'Sesi login di perangkat ini berakhir (mis. laptop lama tertidur). Data aman di perangkat ini; klik Masuk lagi dan isi PIN agar data terkirim.'
       : 'Server menolak data dari perangkat ini.';
     const detail = [e ? `Kode: ${e.kode || '-'} · ${e.pesan}` : '', ...Cloud.gagal.map((g) => `${g.ket}: ${g.kode || ''} ${g.pesan}`)].filter(Boolean).join('\n');
     App.modal('Status penyimpanan cloud', `<p>${esc(sebab)}</p>
       <p class="small muted">Data menunggu dikirim di perangkat ini: <b>${antre}</b>${e ? ` · gagal terakhir ${fmtTglJam(e.t)}` : ''} · versi ${esc(window.MU_VER || '')}</p>
       ${detail ? `<textarea readonly rows="5" style="width:100%;font-size:12px">${esc(detail)}</textarea><p class="small muted">Salin teks di atas bila perlu dikirim ke admin / teknisi.</p>` : ''}`, {
-      foot: `${e && e.jenis === 'auth' ? '<button class="btn" id="si-out">Keluar & masuk lagi</button>' : ''}<button class="btn primary" id="si-go">Kirim sekarang</button>`,
+      foot: `${e && e.jenis === 'auth' ? '<button class="btn" id="si-out">Masuk lagi</button>' : ''}<button class="btn primary" id="si-go">Kirim sekarang</button>`,
       onMount: (m, close) => {
         $('#si-go', m).onclick = () => { close(); Cloud.queue(); };
-        const o = $('#si-out', m); if (o) o.onclick = async () => { close(); try { await Cloud.sb.auth.signOut(); } catch (x) {} App.ss.clear(); location.reload(); };
+        const o = $('#si-out', m); if (o) o.onclick = () => { close(); Cloud.masukLagi(); };
       },
     });
   }
