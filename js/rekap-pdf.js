@@ -58,6 +58,8 @@
   .rk-foot{position:absolute;left:40px;right:40px;bottom:14px;display:flex;justify-content:space-between;font-size:7px;color:#9CA3AF}
   `;
 
+  App.CSS_REKAP = CSS;
+
   /* ---------- isi dokumen (satu kolom panjang, nanti dipotong per halaman) ---------- */
   App.rekapHTML = async (list, outlet, d1, d2, filterTxt, opt = {}) => {
     const logo = await App.logoDataURL(outlet);
@@ -321,9 +323,10 @@
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     pdf.setProperties({ title: nama, creator: 'MU Komunika ERP' });
     for (let i = 0; i < pages.length; i++) {
-      const cv = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW, onclone: warnaAman });
+      const tajam = pages[i].closest('.sk'); /* laporan stok: gambar lebih tajam */
+      const cv = await window.html2canvas(pages[i], { scale: tajam ? 2.6 : 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: PW, height: PH, windowWidth: PW, onclone: warnaAman });
       if (i) pdf.addPage();
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.7), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      pdf.addImage(cv.toDataURL('image/jpeg', tajam ? 0.86 : 0.7), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     }
     await App.download(nama + '.pdf', pdf.output('blob'), 'application/pdf');
     toast(`${nama}.pdf tersimpan (${pages.length} halaman)`, 'good');
@@ -335,7 +338,7 @@
     document.body.appendChild(f);
     const d = f.contentDocument;
     d.open();
-    d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nama)}</title><link rel="stylesheet" href="${location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '')}styles.css?v=${window.MU_VER || ''}"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}.rk-pg{page-break-after:always;break-after:page;width:210mm!important;height:297mm!important}.rk-pg:last-child{page-break-after:auto;break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${wrap.outerHTML}</body></html>`);
+    d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(nama)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"><link rel="stylesheet" href="${location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '')}styles.css?v=${window.MU_VER || ''}"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}.rk-pg{page-break-after:always;break-after:page;width:210mm!important;height:297mm!important}.rk-pg:last-child{page-break-after:auto;break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${wrap.outerHTML}</body></html>`);
     d.close();
     const judulLama = document.title;
     document.title = nama;

@@ -1,6 +1,6 @@
 /* Struk: data, HTML (gaya struk bank), teks WhatsApp, gambar PNG, cetak */
 'use strict';
-App.footerStruk = (t) => { const f = DB.settings.footerStruk || ''; const z = App.usahaOf(t && t.outletId); return z === 'mu' ? f : f.replace(/MU Komunika/gi, App.USAHA[z].nama); };
+App.footerStruk = (t) => { const f = DB.settings.footerStruk || ''; const z = App.usahaOf(t && t.outletId); return z === 'mu' ? f : f.replace(/MU Komunika/gi, App.usahaInfo(z).nama); };
 App.receiptData = (t) => {
   const outlet = DB.outlets.find((o) => o.id === t.outletId) || {};
   const tj = t.tujuan || {};

@@ -64,7 +64,7 @@
   }
 
   function outlet(box, u, rerender) {
-    box.innerHTML = App.outletsBoleh().map((o) => `<div class="card" data-o="${o.id}"><h3 class="row"><img src="${App.logoOf(o.id)}" alt="" style="width:34px;height:34px;border-radius:9px;object-fit:cover"> ${esc(o.nama)} <span class="badge">📒 ${esc(App.USAHA[o.usaha || 'mu'].nama)}</span></h3><div class="grid g3">
+    box.innerHTML = App.outletsBoleh().map((o) => `<div class="card" data-o="${o.id}"><h3 class="row"><img src="${App.logoOf(o.id)}" alt="" style="width:34px;height:34px;border-radius:9px;object-fit:cover"> ${esc(o.nama)} <span class="badge">📒 ${esc(App.usahaInfo(o.usaha || 'mu').nama)}</span></h3><div class="grid g3">
       <label class="f">Pembukuan / usaha<select data-f="usaha">${Object.entries(App.USAHA).map(([z, U]) => `<option value="${z}" ${(o.usaha || 'mu') === z ? 'selected' : ''}>${esc(U.nama)}</option>`).join('')}</select></label>
       <label class="f">Nama outlet<input data-f="nama" value="${esc(o.nama)}"></label>
       <label class="f">Alamat (tampil di struk)<input data-f="alamat" value="${esc(o.alamat)}"></label>
@@ -218,30 +218,45 @@
     $('#ai-s', box).onclick = () => { s.apiKey = $('#ai-k', box).value.trim(); s.aiModel = $('#ai-m', box).value; App.log('ubah pengaturan AI', ''); App.save(); toast('Tersimpan', 'good'); rerender(); };
   }
 
+  const tombolBackup = () => `<p class="small muted">${App.user().role === 'owner' ? 'Semua data toko' : 'Data yang sedang dimuat aplikasi'} (transaksi, barang & stok, pelanggan, kas, absensi) disimpan menjadi satu file. Di PC Anda bisa memilih foldernya; di HP file masuk ke folder <b>Download</b>.</p>
+    <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="d-exp">💾 Simpan backup ke perangkat ini</button><span class="small muted" id="d-info">${DB.settings.lastBackup ? 'Backup terakhir: ' + fmtTglJam(DB.settings.lastBackup) : 'Belum pernah backup'}</span></div>
+    <p class="small muted" style="margin-bottom:0">File ini berisi data pelanggan dan keuangan toko. Simpan di tempat aman dan jangan dibagikan.</p>`;
+  const pasangBackup = (box) => {
+    const b = $('#d-exp', box), info = $('#d-info', box) || { set textContent(v) {} };
+    b.onclick = async () => {
+      b.disabled = true;
+      const r = await App.unduhBackup((t) => (info.textContent = t));
+      b.disabled = false;
+      if (!r) { info.textContent = 'Backup belum disimpan.'; return; }
+      info.textContent = `Tersimpan: ${r.nama} (${fmtNum(Math.max(1, Math.round(r.ukuran / 1024)))} KB) · ${fmtNum(r.transaksi)} transaksi · ${fmtNum(r.barang)} barang${r.pilih ? '' : ' · cek folder Download'}`;
+      toast('Backup tersimpan di perangkat ini', 'good');
+    };
+  };
+
   function data(box, u, rerender) {
     if (u.role !== 'owner') {
       /* selain owner: hanya unduh backup (pulihkan / reset / impor hanya owner) */
-      box.innerHTML = `<div class="card"><h3>Backup data</h3><p class="small muted">Unduh salinan data yang sedang dimuat sebagai cadangan (file JSON). Memulihkan atau mengosongkan data hanya bisa dilakukan owner.</p><button class="btn primary" id="d-exp">⬇️ Unduh backup (JSON)</button></div>`;
-      $('#d-exp', box).onclick = () => App.unduhBackup();
+      box.innerHTML = `<div class="card"><h3>Backup data</h3><p class="small muted">Simpan salinan data sebagai file di perangkat yang sedang Anda pakai. Memulihkan atau mengosongkan data hanya bisa dilakukan owner.</p>${tombolBackup()}</div>`;
+      pasangBackup(box);
       return;
     }
     if (cloudOn() || artOn()) {
       const where = artOn() ? 'database bersama halaman Claude ini (tersimpan selama halaman tidak dihapus)' : 'database Supabase dan dibackup otomatis harian oleh Supabase (paket berbayar). Setiap edit/hapus tercatat di tabel riwayat';
       box.innerHTML = `<div class="card"><h3>Data tersimpan online</h3><p class="small muted">Semua data tersimpan di ${where}. Aplikasi memuat ${App.cloud.loadedFrom ? 'data sejak ' + fmtTgl(App.cloud.loadedFrom) : 'data terbaru'}; laporan rentang lebih lama diambil otomatis.</p>
-        <div class="row"><button class="btn primary" id="d-exp">⬇️ Unduh backup data yang sedang dimuat (JSON)</button></div><p class="small muted">Unduh backup secara rutin (mis. tiap minggu) sebagai cadangan.</p></div>
+        </div><div class="card"><h3>Backup ke perangkat ini</h3>${tombolBackup()}</div>
         <div class="card"><h3>Impor dari versi uji (lokal)</h3><p>Pindahkan <b>data master</b> dari file backup versi lokal: outlet, kanal & server, tarif admin, produk SP, barang beserta stoknya, dan data pelanggan. Transaksi demo, kas, absensi, dan akun uji <b>tidak</b> diimpor.</p>
         <label class="btn">⬆️ Pilih file backup lokal (.json)<input type="file" accept=".json" id="d-imp" class="hidden"></label></div>`;
-      $('#d-exp', box).onclick = () => App.unduhBackup();
+      pasangBackup(box);
       $('#d-imp', box).onchange = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = async () => { try { const d = JSON.parse(r.result); if (!d.barang) throw new Error('format'); if (!(await App.ask(`Impor ${d.barang.length} barang, ${(d.produkSP || []).length} produk SP, ${(d.pelanggan || []).length} pelanggan?`, { ok: 'Impor' }))) return; const n = await App.cloud.importMaster(d); toast(`Impor selesai (${n}).`, 'good'); rerender(); } catch (x) { toast('File backup tidak valid: ' + x.message, 'bad'); } }; r.readAsText(f); };
       return;
     }
     const size = (App.ls.get(DB_KEY) || '').length;
     const nDemo = DB.transaksi.filter((t) => t.demo).length;
     box.innerHTML = `<div class="card"><h3>Backup & pemulihan</h3><p class="small muted">Ukuran data: ${(size / 1024).toFixed(0)} KB · ${fmtNum(DB.transaksi.length)} transaksi · ${DB.pelanggan.length} pelanggan.</p>
-      <div class="row"><button class="btn primary" id="d-exp">⬇️ Unduh backup (JSON)</button><label class="btn">⬆️ Pulihkan dari backup<input type="file" accept=".json" id="d-imp" class="hidden"></label></div></div>
+      <div class="row"><button class="btn primary" id="d-exp">💾 Simpan backup ke perangkat ini</button><label class="btn">⬆️ Pulihkan dari backup<input type="file" accept=".json" id="d-imp" class="hidden"></label></div></div>
       <div class="card"><h3>Data demo</h3><p>${nDemo ? `Ada ${fmtNum(nDemo)} transaksi demo (45 hari) beserta absensi & kas demo. Hapus sebelum mulai dipakai sungguhan.` : 'Tidak ada data demo.'}</p>
       <div class="row">${nDemo ? '<button class="btn danger" id="d-demo">Hapus semua data demo</button>' : ''}<button class="btn danger" id="d-reset">Reset total (kosongkan semua)</button></div></div>`;
-    $('#d-exp', box).onclick = () => App.unduhBackup();
+    pasangBackup(box);
     $('#d-imp', box).onchange = (e) => { const f = e.target.files[0]; if (f) App.pulihkanBackup(f); };
     const d = $('#d-demo', box);
     if (d) d.onclick = async () => {

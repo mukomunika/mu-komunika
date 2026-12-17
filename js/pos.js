@@ -67,17 +67,17 @@
     if (!K || K.outlet !== outlet) K = newK(outlet);
     SAL = App.saldoNow(outlet).saldo;
     const hist = ppobHist(outlet);
-    const blanks = DB.barang.filter((b) => b.blank);
+    const blanks = DB.barang.filter((b) => b.blank && App.diOutlet(b, outlet));
     const prodSP = DB.produkSP.filter((p) => p.aktif !== false);
     const P = K.p;
-    const kats = App.katBarang().filter((k) => k.id !== 'service' && DB.barang.some((b) => b.kat === k.id && !b.blank && !b.sparepart));
+    const kats = App.katBarang().filter((k) => k.id !== 'service' && DB.barang.some((b) => b.kat === k.id && !b.blank && !b.sparepart && App.diOutlet(b, outlet)));
     el.innerHTML = `${shiftAlert(outlet)}
       <div class="k-bar" ${K.bar ? '' : 'hidden'}>
         <div class="k-row">
           <label class="f">Item<input id="kp-n" list="kp-dl" placeholder="Token 20k" value="${esc(P.nama)}" autocomplete="off"></label>
           <label class="f">Sumber<select id="kp-s">${sumberOpts(P.sumber)}</select></label>
-          <label class="f">Modal<input id="kp-m" data-money inputmode="numeric" value="${P.modal || ''}"></label>
-          <label class="f">Jual<input id="kp-j" data-money inputmode="numeric" value="${P.jual || ''}"></label>
+          <label class="f">Modal<input id="kp-m" inputmode="numeric" autocomplete="off" placeholder="0" value="${P.modal || ''}"></label>
+          <label class="f">Jual<input id="kp-j" inputmode="numeric" autocomplete="off" placeholder="0" value="${P.jual || ''}"></label>
           <div class="k-vc">Voucher<span class="sw" id="kp-v"><span class="switch ${P.voucher ? 'on' : ''}"></span>Pake Voucher?</span></div>
           <button class="k-add" id="kp-add" title="Masukkan ke keranjang" aria-label="Tambah item PPOB">${App.ic('plus', 22)}</button>
         </div>
@@ -443,7 +443,7 @@
           <div>${lbl('Sumber dana (akun Aset Digital)')}<div class="bk-in">${App.ic('wallet', 16)}<select id="tf-dari">${asetOpts(tf.dari, '-- Pilih akun --')}</select></div></div>
           <div class="bk-2"><div>${lbl('Nominal transfer')}${inRp('tf-n', tf.nominal)}</div><div>${lbl('Admin bank (potongan)', '', true)}${inRp('tf-bb', tf.bb, true)}<div class="bk-note">*Saldo terpotong: nominal + ini</div></div></div>
           <div>${lbl('Biaya admin (tagih ke user)')}${inRp('tf-a', tf.admin)}</div>
-          <div class="bk-act"><button class="btn primary" id="tf-go">${App.ic('send', 16)} Proses transfer (cash)</button><button class="btn c-purple" id="tf-split">${App.ic('split', 16)} Split / QRIS</button></div></div>
+          <div class="bk-act"><button class="btn primary" id="tf-go" data-enter>${App.ic('send', 16)} Proses transfer (cash)</button><button class="btn c-purple" id="tf-split">${App.ic('split', 16)} Split / QRIS</button></div></div>
       </section>
       <section class="bk-card" id="bk-tk">
         <div class="bk-l"><div class="bk-t tarik"><span class="ti">${App.ic('download', 19)}</span><div><b>Tarik Tunai</b><span>Gesek EDC / tarik dari pelanggan</span></div></div>
@@ -458,7 +458,7 @@
           <div class="bk-2"><div>${lbl('Nominal ditarik')}${inRp('tk-n', tk.nominal)}</div><div>${lbl('Admin bank (potongan luar)', '', true)}${inRp('tk-bb', tk.bb, true)}</div></div>
           <div>${lbl('Biaya admin (jasa)')}${inRp('tk-a', tk.admin)}</div>
           ${tk.via === 'split' ? `<div class="bk-2"><div>${lbl('Jasa dibayar tunai')}${inRp('tk-c', tk.cash)}</div><div>${lbl('Jasa via QRIS')}${inRp('tk-s', tk.qris)}</div></div><div>${lbl('QRIS masuk ke')}<div class="bk-in">${App.ic('qr', 16)}<select id="tk-qk">${optK(qrisKanal(), tk.qk)}</select></div></div>` : ''}
-          <div class="bk-act" style="grid-template-columns:1fr"><button class="btn primary" id="tk-go">${App.ic('download', 16)} Proses tarik tunai</button></div></div>
+          <div class="bk-act" style="grid-template-columns:1fr"><button class="btn primary" id="tk-go" data-enter>${App.ic('download', 16)} Proses tarik tunai</button></div></div>
       </section>
       <section class="bk-card" id="bk-gs">
         <div class="bk-l"><div class="bk-t gesek"><span class="ti">${App.ic('card', 19)}</span><div><b>Gesek Tunai (EDC)</b><span>Gesek kartu, uang tunai diserahkan</span></div></div>
@@ -619,7 +619,7 @@
     SAL = App.saldoNow(outlet).saldo;
     const tek = DB.users.filter((x) => x.aktif && x.outletId === outlet && x.role !== 'owner');
     if (!S.service.teknisi) S.service.teknisi = (tek.find((x) => x.jabatan === 'Service') || tek[0] || {}).id;
-    const parts = DB.barang.filter((b) => b.sparepart);
+    const parts = DB.barang.filter((b) => b.sparepart && App.diOutlet(b, outlet));
     f.innerHTML = `<div class="grid g2">${plgSearchHTML()}<label class="f">No. HP konsumen<input id="sv-hp" inputmode="tel" value="${esc(S.hp || '')}"></label>
         <label class="f">Nama konsumen<input id="sv-nama" value="${esc(S.service.nama || '')}"></label>
         <label class="f">Perangkat (merk & tipe)<input id="sv-perangkat" value="${esc(S.service.perangkat || '')}"></label>
@@ -728,7 +728,7 @@
         <label class="f">Laba<input id="c-laba" data-money value="${r.laba < 0 ? '-' : ''}${fmtNum(Math.abs(r.laba))}"></label></div>
         <p class="small muted" style="margin:4px 0 0">Ubah salah satu, yang lain menyesuaikan. Sistem: modal ${rp(r.modalSistem)} · laba ${rp(r.labaSistem)}.</p>` : ''}
     </div>` : ''}
-    <button class="btn primary block" id="pos-save" style="margin-top:12px;padding:12px">${App.ic('check', 16)} Simpan & cetak nota</button>
+    <button class="btn primary block" id="pos-save" data-enter style="margin-top:12px;padding:12px">${App.ic('check', 16)} Simpan & cetak nota</button>
     <button class="btn block" id="pos-reset" style="margin-top:8px">Batal / kosongkan</button>`;
     App.moneyInputs(el);
     $('#pos-save').onclick = () => save(outlet);
@@ -853,8 +853,10 @@
     /* transfer / tarik / gesek: nama + nomor rekening otomatis jadi data pelanggan langganan */
     if (['transfer', 'tarik', 'gestun'].includes(S.menu) && S.tujuan.nomor) {
       const ada = App.cariRekening(S.tujuan.nomor);
-      let pl = ada ? ada.p : S.tujuan.atasNama ? DB.pelanggan.find((x) => x.nama.toLowerCase() === S.tujuan.atasNama.toLowerCase()) : null;
-      if (!pl) { pl = { id: uid(), nama: S.tujuan.atasNama || 'Pelanggan ' + S.tujuan.nomor.slice(-4), hp: '', catatan: 'Otomatis dari ' + menuById(S.menu).nama, langganan: true, akun: [] }; DB.pelanggan.push(pl); }
+      /* cocokkan nama hanya dengan pelanggan outlet ini, supaya data antar-outlet tidak tercampur */
+      const plgOutletIni = (x) => x.outletId === t.outletId || DB.transaksi.some((y) => y.pelangganId === x.id && y.outletId === t.outletId);
+      let pl = ada ? ada.p : S.tujuan.atasNama ? DB.pelanggan.find((x) => x.nama.toLowerCase() === S.tujuan.atasNama.toLowerCase() && plgOutletIni(x)) : null;
+      if (!pl) { pl = { id: uid(), outletId: t.outletId, nama: S.tujuan.atasNama || 'Pelanggan ' + S.tujuan.nomor.slice(-4), hp: '', catatan: 'Otomatis dari ' + menuById(S.menu).nama, langganan: true, akun: [] }; DB.pelanggan.push(pl); }
       pl.langganan = true;
       const ak = ada && ada.p === pl ? ada.akun : null;
       if (ak) { if (S.tujuan.atasNama) ak.atasNama = S.tujuan.atasNama; if (S.tujuan.penyedia) ak.penyedia = S.tujuan.penyedia; }
@@ -862,7 +864,7 @@
       t.pelangganId = pl.id;
     } else if (S.simpanPlg && S.tujuan.nomor) {
       let pl = S.pelangganId ? DB.pelanggan.find((x) => x.id === S.pelangganId) : null;
-      if (!pl) { pl = { id: uid(), nama: S.tujuan.atasNama || 'Pelanggan', hp: S.hp || '', catatan: '', akun: [] }; DB.pelanggan.push(pl); t.pelangganId = pl.id; }
+      if (!pl) { pl = { id: uid(), outletId: t.outletId, nama: S.tujuan.atasNama || 'Pelanggan', hp: S.hp || '', catatan: '', akun: [] }; DB.pelanggan.push(pl); t.pelangganId = pl.id; }
       if (!pl.akun.some((a) => a.nomor === S.tujuan.nomor)) pl.akun.push({ id: uid(), jenis: m.tipe === 'ewallet' ? 'ewallet' : 'bank', penyedia: S.tujuan.penyedia, nomor: S.tujuan.nomor, atasNama: S.tujuan.atasNama || '' });
     }
     DB.transaksi.push(t);

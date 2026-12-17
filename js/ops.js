@@ -330,23 +330,27 @@
           <input id="iq" placeholder="Cari nama produk / scan barcode…" value="${esc(invQ)}" style="flex:1;min-width:180px">
           <select id="ik"><option value="">Semua kategori</option>${App.katBarang().map((k) => `<option value="${k.id}" ${invKat === k.id ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>
           <select id="is"><option value="">Semua status</option><option value="restock" ${invSt === 'restock' ? 'selected' : ''}>Restock</option><option value="habis" ${invSt === 'habis' ? 'selected' : ''}>Habis</option><option value="aman" ${invSt === 'aman' ? 'selected' : ''}>Aman</option></select>
+          <button class="btn btn-maron" id="b-pdf">🖨️ Cetak PDF stok</button>
           ${kelola ? '<button class="btn" id="b-kat">🏷️ Kategori</button><a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama produk</th><th>Kategori</th><th class="num">Modal</th><th class="num">Jual</th>${outs.map((o) => `<th class="num">Stok ${esc(shortOutlet(o))}</th>`).join('')}${outs.length > 1 ? '<th class="num">Total</th>' : ''}<th class="num">Min</th><th>Status</th>${kelola ? '<th></th>' : ''}</tr></thead><tbody>
         ${list.map((b) => {
           const o1 = outs.length === 1 ? outs[0].id : null;
-          const ha = o1 ? App.hargaAktif(b, o1) : { modal: b.hargaBeli, jual: b.hargaJual };
+          const has = outs.filter((o) => App.diOutlet(b, o.id)).map((o) => App.hargaAktif(b, o.id));
+          const ha = o1 ? App.hargaAktif(b, o1) : has[0] || { modal: b.hargaBeli, jual: b.hargaJual };
+          /* semua toko: harga berbeda antar toko ditulis sebagai rentang */
+          const rentang = (k) => { const v = has.map((h) => h[k]), a = Math.min(...v), z = Math.max(...v); return v.length < 2 || a === z ? fmtNum(ha[k]) : `${fmtNum(a)} – ${fmtNum(z)}`; };
           const ind = App.indukKeteng(b);
           const w = worst(b);
           return `<tr><td><div class="bc-row">${kelola ? `<button type="button" class="bc-btn ${b.barcode ? 'on' : ''}" data-bc="${b.id}" title="${b.barcode ? 'Barcode ' + esc(b.barcode) + ' — klik untuk ganti' : 'Belum ada barcode — klik lalu scan'}">${App.ic('barcode', 16)}</button>` : ''}<div><b>${esc(b.nama)}</b>${b.barcode ? `<div class="bc-kode">${esc(b.barcode)}</div>` : ''}</div></div>${ind ? `<div class="small muted">keteng dari ${esc(ind.nama)} · isi ${b.isi}</div>` : ''}${b.blank ? ' <span class="badge">blank</span>' : ''}${ha.lapis > 1 ? ' <span class="badge" title="Ada beberapa harga modal (FIFO)">FIFO ×' + ha.lapis + '</span>' : ''}</td>
             <td><span class="badge" style="background:${katWarna(b.kat)}22;color:${katWarna(b.kat)}">${esc(katNama(b.kat))}</span>${b.sparepart ? ' <span class="badge">sparepart</span>' : ''}</td>
-            <td class="num">${fmtNum(ha.modal)}</td><td class="num">${b.sparepart ? '-' : fmtNum(ha.jual)}</td>
+            <td class="num">${rentang('modal')}</td><td class="num">${b.sparepart ? '-' : rentang('jual')}</td>
             ${outs.map((o) => { const s = App.stokStatus(b, o.id); return `<td class="num"><span class="${s === 'habis' ? 'st-txt-habis' : s === 'restock' ? 'st-txt-restock' : ''}">${b.stok[o.id] || 0}</span></td>`; }).join('')}
             ${outs.length > 1 ? `<td class="num"><b>${totStok(b)}</b></td>` : ''}
             <td class="num">${b.min}</td>
             <td>${w === 'habis' ? '<span class="badge st-habis">HABIS</span>' : w === 'restock' ? '<span class="badge st-restock">RESTOCK</span>' : '<span class="badge good">Aman</span>'}</td>
             ${kelola ? `<td><div class="row"><button class="btn sm" data-rs="${b.id}">+ Stok</button><button class="btn sm" data-op="${b.id}">Opname</button><button class="btn sm" data-ed="${b.id}">Edit</button></div></td>` : ''}</tr>`;
         }).join('') || `<tr><td colspan="12" class="muted">Tidak ada barang untuk filter ini.</td></tr>`}
-        </tbody></table></div><p class="small muted">Status: <span class="badge st-restock">RESTOCK</span> stok ≤ minimum · <span class="badge st-habis">HABIS</span> stok 0. Harga modal & jual mengikuti FIFO (stok masuk paling lama dijual duluan).</p></div>`;
+        </tbody></table></div><p class="small muted">Status: <span class="badge st-restock">RESTOCK</span> stok ≤ minimum · <span class="badge st-habis">HABIS</span> stok 0. Harga jual tetap sampai diubah lewat Edit / + Stok di toko itu. Harga modal mengikuti FIFO (stok masuk paling lama dijual duluan).</p></div>`;
       $('#iq', box).oninput = (e) => { invQ = e.target.value; const p = e.target.selectionStart; App.views.stok(el); const i = $('#iq', el); i.focus(); i.setSelectionRange(p, p); };
       /* scan barcode di Inventory: barang terdaftar → ditampilkan; belum terdaftar → pilih barangnya untuk disimpan */
       const scanInv = (code) => {
@@ -358,6 +362,7 @@
       };
       $('#iq', box).onkeydown = (e) => { if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (/^\S{4,}$/.test(v) && /\d/.test(v) && !all.some((b) => b.nama.toLowerCase().includes(v.toLowerCase()))) { e.preventDefault(); scanInv(v); } };
       App.pasangScanner('stok', (code) => { if (location.hash.replace('#', '').split('?')[0] === 'stok' && invTab === 'barang' && $('#iq')) scanInv(code); });
+      $('#b-pdf', box).onclick = () => App.cetakStok({ kat: invKat, status: invSt });
       $('#ik', box).onchange = (e) => { invKat = e.target.value; App.views.stok(el); };
       $('#is', box).onchange = (e) => { invSt = e.target.value; App.views.stok(el); };
       if (kelola) {
@@ -426,10 +431,11 @@
   function formBarang(b, el, onSaved) {
     const isNew = !b;
     b = b || { id: uid(), kat: invKat || 'acc', nama: '', hargaBeli: 0, hargaJual: 0, stok: {}, min: 3 };
-    const ket = DB.barang.find((x) => x.induk === b.id); /* keteng turunan (untuk rokok bungkus) */
+    const curO = App.outletId(), satu = curO && curO !== 'all' ? curO : null; /* sedang membuka satu toko → perubahan hanya untuk toko itu */
+    let ket = App.ketengDari(b, curO); /* keteng turunan (untuk rokok bungkus) */
     const he = isNew ? { modal: b.hargaBeli, jual: b.hargaJual } : App.hargaEdit(b); /* harga yang sedang dipakai Kasir */
     const heK = ket ? App.hargaEdit(ket) : null;
-    const rokokBks = DB.barang.filter((x) => x.kat === 'rokok' && x.id !== b.id);
+    const rokokBks = DB.barang.filter((x) => x.kat === 'rokok' && x.id !== b.id && App.diOutlets(x, App.outletsOf(curO)));
     const katOpts = (v) => App.katBarang().map((k) => `<option value="${k.id}" ${v === k.id ? 'selected' : ''}>${esc(k.nama)}${k.id === 'service' ? ' (sparepart)' : ''}</option>`).join('') + '<option value="__new">＋ Kategori baru…</option>';
     App.modal(isNew ? 'Produk baru' : 'Edit produk', `<div class="grid g2">
       <label class="f" style="grid-column:1/-1">Nama<input id="b-nama" value="${esc(b.nama)}"></label>
@@ -438,11 +444,11 @@
       <label class="f">Stok minimum (batas restock)<input id="b-min" type="number" value="${b.min}"></label>
       <label class="f">Harga modal<input id="b-beli" data-money value="${he.modal}"></label>
       <label class="f">Harga jual<input id="b-jual" data-money value="${he.jual}"></label>
-      ${(() => { if (isNew) return ''; const hs = App.outletsOf('all').filter((o) => App.diOutlet(b, o.id)).map((o) => ({ o, h: App.hargaAktif(b, o.id) })); return hs.some((x) => x.h.modal !== he.modal || x.h.jual !== he.jual) ? `<p class="small muted" style="grid-column:1/-1;margin:0">Harga di Kasir sekarang: ${hs.map((x) => `${esc(x.o.nama.replace('MU Komunika ', ''))} modal ${fmtNum(x.h.modal)} / jual ${fmtNum(x.h.jual)}`).join(' · ')}. Setelah disimpan semua toko memakai harga di atas.</p>` : ''; })()}
-      <div class="f" style="grid-column:1/-1">Dijual di toko<div class="row" style="flex-wrap:wrap;gap:14px;margin-top:4px">${App.outletsOf('all').map((o) => { const cur = App.outletId(); const on = isNew ? (!cur || cur === 'all' || cur === o.id) : App.diOutlet(b, o.id); return `<label class="row"><input type="checkbox" data-mo="${o.id}" ${on ? 'checked' : ''}> ${esc(o.nama)}</label>`; }).join('')}</div><span class="small muted">Barang hanya tampil di Kasir & Inventory toko yang dicentang.</span></div>
-      ${isNew ? DB.outlets.map((o) => `<label class="f">Stok awal ${esc(o.nama)}<input type="number" data-o="${o.id}" value="0"></label>`).join('') : ''}
+      ${(() => { if (isNew) return ''; const hs = App.outletsOf(curO).filter((o) => App.diOutlet(b, o.id)).map((o) => ({ o, h: App.hargaAktif(b, o.id) })); return hs.some((x) => x.h.modal !== he.modal || x.h.jual !== he.jual) ? `<p class="small muted" style="grid-column:1/-1;margin:0">Harga di Kasir sekarang: ${hs.map((x) => `${esc(x.o.nama.replace('MU Komunika ', ''))} modal ${fmtNum(x.h.modal)} / jual ${fmtNum(x.h.jual)}`).join(' · ')}. Bila harga di atas diubah, semua toko ini memakai harga baru.</p>` : ''; })()}
+      ${satu ? `<p class="small muted" style="grid-column:1/-1;margin:0">Berlaku untuk <b>${esc(App.outletName(satu))}</b> saja. Nama, kategori, dan harga di toko lain tidak ikut berubah.</p>` : `<div class="f" style="grid-column:1/-1">Dijual di toko<div class="row" style="flex-wrap:wrap;gap:14px;margin-top:4px">${App.outletsOf('all').map((o) => { const cur = App.outletId(); const on = isNew ? (!cur || cur === 'all' || cur === o.id) : App.diOutlet(b, o.id); return `<label class="row"><input type="checkbox" data-mo="${o.id}" ${on ? 'checked' : ''}> ${esc(o.nama)}</label>`; }).join('')}</div><span class="small muted">Barang hanya tampil di Kasir & Inventory toko yang dicentang.</span></div>`}
+      ${isNew ? App.outletsOf(curO).map((o) => `<label class="f">Stok awal ${esc(o.nama)}<input type="number" data-o="${o.id}" value="0"></label>`).join('') : ''}
       <div id="x-rokok" style="grid-column:1/-1"></div></div>
-      ${!isNew ? '<p class="small muted">Mengubah harga di sini langsung berlaku di Kasir semua toko untuk stok yang ada sekarang. Stok masuk berikutnya lewat Pembelian memakai harganya sendiri (FIFO).</p>' : ''}`, {
+      ${!isNew ? '<p class="small muted">Harga jual langsung berlaku di Kasir dan tetap sampai diubah lagi. Modal stok masuk berikutnya lewat Pembelian dihitung sendiri (FIFO).</p>' : ''}`, {
       foot: `${!isNew ? '<button class="btn danger" id="b-del">Hapus</button>' : ''}<button class="btn primary" id="b-save">Simpan</button>`,
       onMount: (m, close) => {
         App.moneyInputs(m);
@@ -473,29 +479,42 @@
           const bc = $('#b-bc', m).value.trim();
           if (bc) { const lain = App.bcBentrok(b, bc); if (lain) return toast('Barcode sudah dipakai ' + lain.nama, 'bad'); b.barcode = bc; } else delete b.barcode;
           const beli = num($('#b-beli', m).value), jual = num($('#b-jual', m).value);
-          if (isNew) Object.assign(b, { hargaBeli: beli, hargaJual: jual }); else App.setHarga(b, beli, jual);
+          const rk0 = $('#r-k', m); if (kat === 'rokok' && rk0 && rk0.checked && !num($('#r-j', m).value)) return toast('Isi harga jual per batang', 'bad');
+          const namaLama = b.nama, ubahHarga = beli !== he.modal || jual !== he.jual;
+          /* nama / kategori diubah di satu toko, padahal barang ini juga dipakai toko lain → pisahkan dulu */
+          if (!isNew && satu && (nama !== b.nama || kat !== b.kat) && App.dipakaiLain(b, satu)) { b = App.pisahBarang(b, satu); ket = App.ketengDari(b, satu); }
           Object.assign(b, { nama, kat, sparepart: kat === 'service', min: +$('#b-min', m).value || 0 });
-          { const mo = $$('[data-mo]', m); const lain = isNew ? [] : Array.isArray(b.outlets) ? b.outlets.filter((x) => !mo.some((i) => i.dataset.mo === x)) : DB.outlets.filter((o) => !mo.some((i) => i.dataset.mo === o.id)).map((o) => o.id);
+          if (satu) { if (isNew) b.outlets = [satu]; else App.masukOutlet(b, satu); }
+          else { const mo = $$('[data-mo]', m); const lain = isNew ? [] : Array.isArray(b.outlets) ? b.outlets.filter((x) => !mo.some((i) => i.dataset.mo === x)) : DB.outlets.filter((o) => !mo.some((i) => i.dataset.mo === o.id)).map((o) => o.id);
             b.outlets = [...lain, ...mo.filter((i) => i.checked).map((i) => i.dataset.mo)];
             if (isNew) $$('[data-o]', m).forEach((i) => { if (+i.value) App.masukOutlet(b, i.dataset.o); }); }
           if (kat === 'voucher') b.blank = !!($('#v-bl', m) && $('#v-bl', m).checked); else delete b.blank;
           if (kat === 'keteng') { const ind = $('#k-ind', m).value; if (ind) { b.induk = ind; b.isi = +$('#k-isi', m).value; } else { delete b.induk; delete b.isi; } }
           else { delete b.induk; delete b.isi; }
           if (isNew) { $$('[data-o]', m).forEach((i) => { b.stok[i.dataset.o] = +i.value || 0; if (+i.value) DB.mutasiStok.push({ id: uid(), barangId: b.id, outletId: i.dataset.o, qty: +i.value, sumber: 'stok awal', waktu: new Date().toISOString(), userId: App.user().id }); }); DB.barang.push(b); }
+          const tokoH = App.tokoEdit(b);
+          if (isNew) { Object.assign(b, { hargaBeli: beli, hargaJual: jual }); App.kunciHarga(App.outletsOf(curO)); }
+          else {
+            if (ubahHarga) { App.setHarga(b, beli, jual, tokoH); if (!satu) Object.assign(b, { hargaBeli: beli, hargaJual: jual }); }
+            App.kunciHarga(App.outletsOf(curO)); /* toko yang baru dicentang ikut mendapat harga */
+          }
           /* rokok → buat / perbarui barang keteng turunan */
           const rk = $('#r-k', m);
           if (kat === 'rokok' && rk) {
             if (rk.checked) {
               const isi = +$('#r-isi', m).value, hj = num($('#r-j', m).value);
-              if (!hj) return toast('Isi harga jual per batang', 'bad');
-              if (ket) { App.setHarga(ket, Math.round(beli / isi), hj); Object.assign(ket, { nama: 'Keteng ' + nama, isi, outlets: [...b.outlets] }); }
-              else DB.barang.push({ id: uid(), kat: 'keteng', nama: 'Keteng ' + nama, hargaBeli: Math.round(beli / isi), hargaJual: hj, stok: Object.fromEntries(DB.outlets.map((o) => [o.id, 0])), min: 0, induk: b.id, isi, outlets: [...b.outlets] });
-            } else if (ket) { delete ket.induk; }
+              if (ket) {
+                if (beli !== he.modal || isi !== ket.isi) App.setHarga(ket, Math.round(beli / isi), hj, tokoH); else if (hj !== heK.jual) tokoH.forEach((o) => App.setJual(ket, o, hj));
+                if (nama !== namaLama) ket.nama = 'Keteng ' + nama;
+                ket.isi = isi; if (satu) App.masukOutlet(ket, satu); else ket.outlets = [...b.outlets];
+              } else DB.barang.push({ id: uid(), kat: 'keteng', nama: 'Keteng ' + nama, hargaBeli: Math.round(beli / isi), hargaJual: hj, stok: Object.fromEntries(DB.outlets.map((o) => [o.id, 0])), min: 0, induk: b.id, isi, outlets: satu ? [satu] : [...b.outlets] });
+              App.kunciHarga(App.outletsOf(curO));
+            } else if (ket) { const k = satu ? App.pisahBarang(ket, satu) : ket; delete k.induk; delete k.isi; }
           }
           App.log(isNew ? 'barang baru' : 'edit barang', b.nama); App.save(); close(); if (onSaved) onSaved(b); else App.views.stok(el);
         };
         const d = $('#b-del', m);
-        if (d) d.onclick = async () => { if (!(await App.ask('Hapus ' + b.nama + '?', { ok: 'Hapus', danger: true }))) return; DB.barang = DB.barang.filter((x) => x.id !== b.id); DB.barang.forEach((x) => { if (x.induk === b.id) delete x.induk; }); App.log('hapus barang', b.nama); App.save(); close(); App.views.stok(el); };
+        if (d) d.onclick = async () => { const dari = App.outletsOf(curO).filter((o) => App.diOutlet(b, o.id)); if (!(await App.ask(`Hapus ${b.nama} dari ${dari.map((o) => o.nama).join(' & ')}?`, { ok: 'Hapus', danger: true }))) return; dari.forEach((o) => App.lepasBarang(b, o.id)); App.log('hapus barang', `${b.nama} (${dari.map((o) => o.nama).join(', ')})`); App.save(); close(); App.views.stok(el); };
       },
     });
   }
@@ -507,9 +526,9 @@
     App.modal((mode === 'restock' ? 'Tambah stok: ' : 'Stok opname: ') + b.nama, `<div class="grid g2">
       <label class="f">Outlet<select id="s-o">${outs.map((o) => `<option value="${o.id}">${esc(o.nama)} (stok ${b.stok[o.id] || 0})</option>`).join('')}</select></label>
       <label class="f">${mode === 'restock' ? 'Jumlah masuk' : 'Jumlah fisik sebenarnya'}<input id="s-q" type="number" min="0"></label>
-      ${mode === 'restock' ? `<label class="f">Harga modal barang masuk<input id="s-h" data-money value="${ha.modal}"></label><label class="f">Harga jual barang masuk<input id="s-j" data-money value="${ha.jual}"></label>
+      ${mode === 'restock' ? `<label class="f">Harga modal barang masuk<input id="s-h" data-money value="${ha.modal}"></label><label class="f">Harga jual (langsung berlaku di toko ini)<input id="s-j" data-money value="${ha.jual}"></label>
         <label class="f" style="grid-column:1/-1">Supplier<select id="s-sup"><option value="">— tanpa supplier —</option>${DB.supplier.map((s) => `<option value="${s.id}">${esc(s.nama)}</option>`).join('')}</select></label>
-        <p class="small muted" style="grid-column:1/-1;margin:0">Harga baru dipakai setelah stok lama habis terjual (FIFO). Untuk nota lengkap gunakan menu Pembelian (Stok).</p>` : '<label class="f" style="grid-column:1/-1">Keterangan<input id="s-ket"></label>'}</div>`, {
+        <p class="small muted" style="grid-column:1/-1;margin:0">Modal barang masuk dihitung terpisah dari stok lama (FIFO). Untuk nota lengkap gunakan menu Pembelian (Stok).</p>` : '<label class="f" style="grid-column:1/-1">Keterangan<input id="s-ket"></label>'}</div>`, {
       foot: '<button class="btn primary" id="s-save">Simpan</button>',
       onMount: (m, close) => {
         App.moneyInputs(m);
@@ -523,6 +542,7 @@
           if (mode === 'restock') { mut.modal = num($('#s-h', m).value); mut.jual = num($('#s-j', m).value); const s = DB.supplier.find((x) => x.id === $('#s-sup', m).value); if (s) { mut.supplierId = s.id; mut.ket = s.nama; } }
           else mut.ket = $('#s-ket', m).value;
           DB.mutasiStok.push(mut);
+          if (mode === 'restock' && mut.jual) App.setJual(b, o, mut.jual);
           App.log(mode, `${b.nama} ${delta > 0 ? '+' : ''}${delta}`); App.save(); close(); App.views.stok(el);
         };
       },
@@ -633,7 +653,7 @@
         $$('[data-x]', m).forEach((b) => (b.onclick = tutup));
         const hasil = () => {
           const ql = q.trim().toLowerCase();
-          return DB.barang.filter((b) => !ql || b.nama.toLowerCase().includes(ql) || String(b.barcode || b.kode || '').toLowerCase() === ql || katNama(b.kat).toLowerCase().includes(ql))
+          return DB.barang.filter((b) => App.diOutlet(b, o)).filter((b) => !ql || b.nama.toLowerCase().includes(ql) || String(b.barcode || b.kode || '').toLowerCase() === ql || katNama(b.kat).toLowerCase().includes(ql))
             .sort((a, b) => a.nama.localeCompare(b.nama)).slice(0, 80);
         };
         const bOf = (id) => DB.barang.find((b) => b.id === id);
@@ -783,19 +803,43 @@
 
   /* =================== PELANGGAN =================== */
   let plgQ = '';
+  let plgUrut = 'nominal'; // 'nominal' = total Rp terbesar, 'trx' = jumlah transaksi terbanyak, 'admin' = total biaya admin terbesar
   App.views.pelanggan = (el) => {
     const full = App.can('pelanggan.full');
-    const stats = {};
-    DB.transaksi.forEach((t) => { if (t.pelangganId && t.status !== 'batal') { const s = (stats[t.pelangganId] = stats[t.pelangganId] || { n: 0, tot: 0, last: '' }); s.n++; s.tot += t.total; if (t.waktu > s.last) s.last = t.waktu; } });
+    /* per outlet: hanya pelanggan & transaksi outlet yang dipilih (Semua outlet = gabungan satu pembukuan) */
+    const outlet = App.outletId();
+    const semua = !outlet || outlet === 'all';
+    const stats = {}, punyaTrx = new Set();
+    DB.transaksi.forEach((t) => { if (t.pelangganId) punyaTrx.add(t.pelangganId); if (t.pelangganId && t.status !== 'batal' && App.inScope(t.outletId, outlet)) { const s = (stats[t.pelangganId] = stats[t.pelangganId] || { n: 0, tot: 0, adm: 0, last: '' }); s.n++; s.tot += t.total; s.adm += +t.admin || 0; if (t.waktu > s.last) s.last = t.waktu; } });
     const q = plgQ.toLowerCase();
-    const list = DB.pelanggan.filter((p) => !q || p.nama.toLowerCase().includes(q) || (p.hp || '').includes(q) || p.akun.some((a) => a.nomor.includes(q) || a.atasNama.toLowerCase().includes(q)));
-    el.innerHTML = `<div class="card-head"><h1>Data Pelanggan</h1><button class="btn primary" id="p-add">+ Pelanggan</button></div>
+    /* pelanggan lama tanpa outlet: isi sekali dari outlet tempat paling sering bertransaksi */
+    const hit = {};
+    DB.transaksi.forEach((t) => { if (t.pelangganId && t.outletId) { const h = (hit[t.pelangganId] = hit[t.pelangganId] || {}); h[t.outletId] = (h[t.outletId] || 0) + 1; } });
+    let isi = 0;
+    DB.pelanggan.forEach((p) => { if (!p.outletId && hit[p.id]) { p.outletId = Object.entries(hit[p.id]).sort((x, y) => y[1] - x[1])[0][0]; isi++; } });
+    if (isi) App.save();
+    const diOutlet = (p) => (p.outletId ? App.inScope(p.outletId, outlet) : false) || !!stats[p.id]
+      || (semua && !p.outletId && !punyaTrx.has(p.id)); /* data lama tanpa outlet & tanpa transaksi: hanya tampil di Semua outlet */
+    const list = DB.pelanggan.filter(diOutlet).filter((p) => !q || p.nama.toLowerCase().includes(q) || (p.hp || '').includes(q) || p.akun.some((a) => a.nomor.includes(q) || a.atasNama.toLowerCase().includes(q)));
+    // Urutkan sesuai tombol: total nominal terbesar, atau jumlah transaksi terbanyak
+    const totOf = (p) => (stats[p.id] ? stats[p.id].tot : 0);
+    const nOf = (p) => (stats[p.id] ? stats[p.id].n : 0);
+    const admOf = (p) => (stats[p.id] ? stats[p.id].adm : 0);
+    const byNama = (a, b) => (a.nama || '').localeCompare(b.nama || '');
+    list.sort(plgUrut === 'admin'
+      ? (a, b) => admOf(b) - admOf(a) || nOf(b) - nOf(a) || byNama(a, b)
+      : plgUrut === 'trx'
+      ? (a, b) => nOf(b) - nOf(a) || totOf(b) - totOf(a) || byNama(a, b)
+      : (a, b) => totOf(b) - totOf(a) || nOf(b) - nOf(a) || byNama(a, b));
+    el.innerHTML = `<div class="card-head"><div><h1>Data Pelanggan</h1><span class="muted small">${esc(App.outletName(outlet))}</span></div><button class="btn primary" id="p-add">+ Pelanggan</button></div>
       <div class="card"><div class="row" style="margin-bottom:10px"><input id="pq" placeholder="Cari nama, HP, nomor rekening / e-wallet…" value="${esc(plgQ)}" style="flex:1"><span class="muted small">${list.length} pelanggan</span></div>
+      <div class="row" style="margin-bottom:10px;gap:8px;align-items:center"><span class="small muted">Urutkan:</span><div class="urut-box" id="p-urut"><button data-u="trx" class="${plgUrut === 'trx' ? 'on' : ''}">Jumlah Transaksi Terbanyak</button><button data-u="nominal" class="${plgUrut === 'nominal' ? 'on' : ''}">Total Nominal Terbesar</button><button data-u="admin" class="${plgUrut === 'admin' ? 'on' : ''}">Biaya Admin Terbesar</button></div></div>
       ${!full ? '<div class="alert">🔒 Nomor rekening disamarkan untuk kasir. Nomor lengkap otomatis terisi saat dipakai di transaksi.</div>' : ''}
-      <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama</th><th>No. HP</th><th>Rekening & e-wallet</th><th class="num">Transaksi</th><th class="num">Total</th><th>Terakhir</th><th></th></tr></thead><tbody>
-      ${list.map((p) => { const s = stats[p.id] || { n: 0, tot: 0 }; return `<tr><td><b>${esc(p.nama)}</b>${p.langganan ? ' <span class="badge pri">Langganan</span>' : ''}<div class="small muted">${esc(p.catatan || '')}</div></td><td>${esc(p.hp || '-')}</td><td class="small">${p.akun.map((a) => `<div>${a.jenis === 'bank' ? '🏦' : '📱'} ${esc(a.penyedia)} · ${esc(full ? a.nomor : maskNo(a.nomor))} · ${esc(a.atasNama)}</div>`).join('')}</td><td class="num">${s.n}</td><td class="num">${rp(s.tot)}</td><td class="small">${s.last ? fmtTgl(s.last) : '-'}</td><td><button class="btn sm" data-e="${p.id}">${full ? 'Edit' : 'Lihat'}</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Tidak ada data.</td></tr>'}
+      <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama</th><th>No. HP</th><th>Rekening & e-wallet</th><th class="num">Transaksi</th><th class="num">Total</th><th class="num">Total Admin</th><th>Terakhir</th><th></th></tr></thead><tbody>
+      ${list.map((p) => { const s = stats[p.id] || { n: 0, tot: 0, adm: 0 }; return `<tr><td><b>${esc(p.nama)}</b>${p.langganan ? ' <span class="badge pri">Langganan</span>' : ''}<div class="small muted">${esc(p.catatan || '')}</div></td><td>${esc(p.hp || '-')}</td><td class="small">${p.akun.map((a) => `<div>${a.jenis === 'bank' ? '🏦' : '📱'} ${esc(a.penyedia)} · ${esc(full ? a.nomor : maskNo(a.nomor))} · ${esc(a.atasNama)}</div>`).join('')}</td><td class="num">${s.n}</td><td class="num">${rp(s.tot)}</td><td class="num">${plgUrut === 'admin' ? '<b>' + rp(s.adm) + '</b>' : rp(s.adm)}</td><td class="small">${s.last ? fmtTgl(s.last) : '-'}</td><td><button class="btn sm" data-e="${p.id}">${full ? 'Edit' : 'Lihat'}</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">Tidak ada data.</td></tr>'}
       </tbody></table></div></div>`;
     $('#pq', el).oninput = (e) => { plgQ = e.target.value; const pos = e.target.selectionStart; App.views.pelanggan(el); const i = $('#pq', el); i.focus(); i.setSelectionRange(pos, pos); };
+    $$('#p-urut [data-u]', el).forEach((b) => (b.onclick = () => { plgUrut = b.dataset.u; App.views.pelanggan(el); }));
     $('#p-add', el).onclick = () => formPlg(null, el);
     $$('[data-e]', el).forEach((b) => (b.onclick = () => formPlg(DB.pelanggan.find((x) => x.id === b.dataset.e), el)));
   };
@@ -804,7 +848,9 @@
     const isNew = !p;
     const full = App.can('pelanggan.full');
     const edit = isNew || full;
-    p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), nama: '', hp: '', catatan: '', langganan: false, akun: [] };
+    const curOutlet = App.outletId();
+    const pilihOutlet = isNew && (!curOutlet || curOutlet === 'all');
+    p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), outletId: pilihOutlet ? '' : curOutlet, nama: '', hp: '', catatan: '', langganan: false, akun: [] };
     const akunRow = (a) => `<div class="grid" style="grid-template-columns:110px 1fr 1.3fr 1.3fr 36px;gap:6px;margin-bottom:6px" data-a="${a.id}">
       <select data-f="jenis" ${edit ? '' : 'disabled'}><option value="bank" ${a.jenis === 'bank' ? 'selected' : ''}>Bank</option><option value="ewallet" ${a.jenis === 'ewallet' ? 'selected' : ''}>E-wallet</option></select>
       <input data-f="penyedia" list="dl-peny" placeholder="BRI / DANA" value="${esc(a.penyedia)}" ${edit ? '' : 'disabled'}>
@@ -815,6 +861,7 @@
     App.modal(isNew ? 'Pelanggan baru' : p.nama, `<datalist id="dl-peny">${[...BANKS, ...EWALLETS].map((x) => `<option value="${x}">`).join('')}</datalist>
       <div class="grid g2"><label class="f">Nama<input id="c-n" value="${esc(p.nama)}" ${edit ? '' : 'disabled'}></label><label class="f">No. HP / WhatsApp<input id="c-h" value="${esc(p.hp)}" ${edit ? '' : 'disabled'}></label>
       <label class="f" style="grid-column:1/-1">Catatan<input id="c-c" value="${esc(p.catatan)}" ${edit ? '' : 'disabled'}></label>
+      ${pilihOutlet ? `<label class="f" style="grid-column:1/-1">Outlet<select id="c-o">${App.outletsOf('all').map((o) => `<option value="${o.id}">${esc(o.nama)}</option>`).join('')}</select></label>` : ''}
       <label class="row small"><input type="checkbox" id="c-l" ${p.langganan ? 'checked' : ''} ${edit ? '' : 'disabled'}> Pelanggan langganan</label></div>
       <h3 style="margin-top:14px">Rekening & e-wallet</h3><div id="c-akun">${p.akun.map(akunRow).join('')}</div>${edit ? '<button class="btn sm" id="c-add">+ Tambah rekening / e-wallet</button>' : ''}
       ${hist.length ? `<h3 style="margin-top:14px">10 transaksi terakhir</h3><table class="t"><tbody>${hist.map((t) => `<tr><td class="small">${fmtTglJam(t.waktu)}</td><td>${esc(menuById(t.menu).nama)}</td><td class="num">${rp(t.total)}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -830,6 +877,7 @@
         if (sv) sv.onclick = () => {
           const orig = DB.pelanggan.find((x) => x.id === p.id);
           p.nama = $('#c-n', m).value.trim(); if (!p.nama) return toast('Isi nama', 'bad');
+          if (pilihOutlet) p.outletId = $('#c-o', m).value;
           p.hp = $('#c-h', m).value.trim(); p.catatan = $('#c-c', m).value; p.langganan = $('#c-l', m).checked;
           p.akun = $$('[data-a]', m).map((r) => {
             const old = orig && orig.akun.find((a) => a.id === r.dataset.a);

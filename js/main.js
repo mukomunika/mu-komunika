@@ -32,7 +32,7 @@
   /* identitas toko di sidebar & login: outlet aktif, atau nama usaha bila "semua outlet" */
   App.tokoInfo = (oid) => {
     const o = DB.outlets.find((x) => x.id === (oid || App.outletId()));
-    const z = App.USAHA[App.usaha()];
+    const z = App.usahaInfo(App.usaha());
     return o ? { nama: o.nama, alamat: o.alamat || '', hp: o.hp || '' } : { nama: z.nama, alamat: App.outletsOf('all').map((x) => x.nama.replace(z.nama + ' ', '').replace('MU Komunika ', '')).join(' · '), hp: '' };
   };
 
@@ -226,14 +226,14 @@
     const outletSel = u.role === 'owner'
       ? `<div class="os" id="os"><button type="button" class="os-btn" id="os-btn" aria-haspopup="listbox" aria-expanded="false" title="Pilih outlet / pembukuan">
           <span class="os-logo"><img src="${App.logoOf(curO)}" alt=""></span>
-          <span class="os-tx"><small>${esc(App.USAHA[curZ].nama)}</small><b>${esc(labelCur)}</b></span>
+          <span class="os-tx"><small>${esc(App.usahaInfo(curZ).nama)}</small><b>${esc(labelCur)}</b></span>
           <span class="os-car">${App.ic('chevl', 14)}</span></button>
         <div class="os-pop" id="os-pop" role="listbox" hidden>
           ${pilihanOutlet.map(({ z, U, outs }) => `<div class="os-grp"><div class="os-gh"><img src="${U.logo}" alt=""><span>Pembukuan</span><b>${esc(U.nama)}</b></div>
             <button type="button" class="os-it ${curO === 'all' && curZ === z ? 'on' : ''}" data-os="all:${z}" role="option"><span class="os-ic">${App.ic('layers', 16)}</span><span class="os-nm"><b>Semua outlet</b><small>${outs.length} outlet · laporan gabungan</small></span><span class="os-ck">${App.ic('check', 15)}</span></button>
             ${outs.map((o) => `<button type="button" class="os-it ${curO === o.id ? 'on' : ''}" data-os="${o.id}" role="option"><span class="os-ic">${App.ic('bank', 16)}</span><span class="os-nm"><b>${esc(o.nama.replace(U.nama + ' ', '').replace('MU Komunika ', '') || o.nama)}</b><small>${esc(o.alamat || o.nama)}</small></span><span class="os-ck">${App.ic('check', 15)}</span></button>`).join('')}</div>`).join('')}
         </div></div>`
-      : `<span class="os-pill"><span class="os-logo"><img src="${App.logoOf(u.outletId)}" alt=""></span><span class="os-tx"><small>${esc(App.USAHA[App.usahaOf(u.outletId)].nama)}</small><b>${esc(App.outletName(u.outletId))}</b></span></span>`;
+      : `<span class="os-pill"><span class="os-logo"><img src="${App.logoOf(u.outletId)}" alt=""></span><span class="os-tx"><small>${esc(App.usahaInfo(App.usahaOf(u.outletId)).nama)}</small><b>${esc(App.outletName(u.outletId))}</b></span></span>`;
     $('#app').innerHTML = `<div class="shell ${App.ls.get('mu_sbmin') === '1' ? 'sb-min' : ''}" id="shell">
       <aside class="sidebar" id="sb">
         <div class="sb-brand"><span class="lg sb-logo"><img src="${App.logoOf(App.outletId())}" alt=""></span><b class="sb-name">${esc(T.nama.toUpperCase())}</b>${T.alamat ? `<span class="sb-addr">${esc(T.alamat)}</span>` : ''}${T.hp ? `<span class="sb-hp">${App.ic('phone', 12)} ${esc(T.hp)}</span>` : ''}</div>
@@ -304,7 +304,7 @@
     boot();
   } else if (isSupabase()) {
     splash('Menghubungkan ke cloud…');
-    Cloud.init().then((hasSession) => (hasSession ? cloudStart() : cloudLogin())).catch((e) => { splash(`Tidak bisa terhubung: ${esc(e.message)}${retryBtn}`); bindRetry(() => location.reload()); });
+    Cloud.init().then((hasSession) => (hasSession ? cloudStart() : cloudLogin())).catch((e) => { console.error(e); splash(`Tidak bisa terhubung: ${esc(e.message)}<br><small class="muted">${esc(((e.stack || '').split('\n')[1] || '').trim())}</small>${retryBtn}`); bindRetry(() => location.reload()); });
   } else {
     App.load();
     if (App.user()) start(); else login();

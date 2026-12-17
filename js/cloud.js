@@ -78,15 +78,38 @@
       absensi: [], kasbon: [], bonus: [], gajiBayar: [], pelanggan: [], beban: [], supplier: [], pembelian: [], serviceTiket: [], aiChats: {}, log: [], counter: {}, settings: { ...t.settings, demo: false } };
   }
 
+  /* Gabungkan perubahan barang dari dua HP. base = data terakhir yang sama-sama diketahui, server = data di server,
+     lokal = data di HP ini. Kolom yang tidak diubah di HP ini mengikuti server; harga per toko memakai yang
+     paling baru ditetapkan. Tanpa ini, HP yang datanya tertinggal mengembalikan harga / nama lama. */
+  const gabungBarang = (base, server, lokal) => {
+    const out = { ...server };
+    if (base) new Set([...Object.keys(base), ...Object.keys(lokal)]).forEach((k) => {
+      if (k === 'harga' || stable(lokal[k] === undefined ? null : lokal[k]) === stable(base[k] === undefined ? null : base[k])) return;
+      if (lokal[k] === undefined) delete out[k]; else out[k] = lokal[k];
+    });
+    const h = { ...(server.harga || {}) };
+    Object.entries(lokal.harga || {}).forEach(([o, r]) => { if (!h[o] || r.t > h[o].t) h[o] = r; });
+    if (Object.keys(h).length) out.harga = h;
+    return out;
+  };
+  const dasar = (c, id) => { const s = snap.get(keyOf(c, id)); return s ? JSON.parse(s.split(SEP)[0]) : null; };
+  const bersih = (b) => { const { stok, ...r } = b; return plain(r); };
+
   /* masukkan satu baris server ke DB */
   function applyRow(r, fromServer) {
     const c = r.collection === 'ai_chats' ? 'aiChats' : r.collection;
     const s = SPEC[c];
     if (!s) return;
-    const d = r.data;
+    let d = r.data;
+    const sigServer = fromServer ? sigOf({ data: s.clean ? plain(s.clean(d)) : d, outlet_id: r.outlet_id, user_id: r.user_id }) : '';
     if (s.kind === 'array') {
       const arr = DB[c] || (DB[c] = []);
       const i = arr.findIndex((x) => x.id === r.id);
+      if (c === 'barang' && i >= 0) {
+        const lokal = bersih(arr[i]);
+        if (fromServer) { const g = gabungBarang(dasar(c, r.id), bersih(d), lokal); if (stable(g) !== stable(bersih(d))) { d = g; Cloud.queue(); } }
+        else d = gabungBarang(r.base || null, lokal, d); /* perubahan tertunda dari sesi lalu */
+      }
       if (c === 'barang') d.stok = i >= 0 ? arr[i].stok : d.stok || {};
       if (c === 'kanal' && d.api && i >= 0 && arr[i].api) { d.api.pin = arr[i].api.pin || ''; d.api.password = arr[i].api.password || ''; }
       if (i >= 0) arr[i] = d; else arr.push(d);
@@ -94,7 +117,7 @@
     else if (c === 'counter') DB.counter = d;
     else if (c === 'aiChats') DB.aiChats[r.id] = d.messages || [];
     else if (c === 'prefs') Cloud.prefs = d;
-    if (fromServer) snap.set(keyOf(r.collection, r.id), sigOf({ data: s.clean ? plain(s.clean(c === 'aiChats' ? d : d)) : d, outlet_id: r.outlet_id, user_id: r.user_id }));
+    if (fromServer) snap.set(keyOf(r.collection, r.id), sigServer);
   }
   function removeLocal(c0, id) {
     const c = c0 === 'ai_chats' ? 'aiChats' : c0;
@@ -124,15 +147,17 @@
     const fromDay = addDays(dstr(), -LOAD_DAYS);
     const fromIso = new Date(dayStart(fromDay)).toISOString();
     const nonRanged = Object.keys(SPEC).filter((c) => !RANGED.includes(c)).map((c) => (c === 'aiChats' ? 'ai_chats' : c));
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, m0] = await Promise.all([
       fetchAll(() => Cloud.sb.from('records').select(COLS).in('collection', nonRanged).order('id')),
       fetchAll(() => Cloud.sb.from('records').select(COLS).in('collection', RANGED).gte('waktu', fromIso).order('waktu').order('id')),
       fetchAll(() => Cloud.sb.from('records').select(COLS).eq('collection', 'shifts').eq('data->>status', 'open').order('id')),
+      /* stok masuk yang lebih lama dari rentang tetap dimuat: dasar hitungan modal (FIFO) */
+      fetchAll(() => Cloud.sb.from('records').select(COLS).eq('collection', 'mutasiStok').lt('waktu', fromIso).not('data->>modal', 'is', null).order('waktu').order('id')),
     ]);
     seenAt = '';
-    [...a, ...b, ...c].forEach((r) => { lihat(r); applyRow(r, true); });
-    const { data: st, error } = await Cloud.sb.rpc('stok_summary');
-    if (error) throw error;
+    [...a, ...b, ...c, ...m0].forEach((r) => { lihat(r); applyRow(r, true); });
+    /* ringkasan stok diambil bertahap: server hanya mengirim maksimal 1000 baris per permintaan */
+    const st = await fetchAll(() => Cloud.sb.rpc('stok_summary').order('barang_id').order('outlet_id'));
     DB.barang.forEach((x) => (x.stok = {}));
     (st || []).forEach((s) => { const x = DB.barang.find((y) => y.id === s.barang_id); if (x) x.stok[s.outlet_id] = Number(s.qty); });
     const me = DB.users.find((u) => u.id === Cloud.uid);
@@ -141,7 +166,33 @@
     /* perubahan yang belum terkirim dari sesi sebelumnya */
     const pend = JSON.parse(App.ls.get('mu_pending_' + Cloud.uid) || '[]');
     pend.forEach((r) => applyRow(r, false));
-    if (pend.length) Cloud.queue();
+    const boleh = DB.outlets.filter((o) => !me || !me.usahaAkses || (o.usaha || 'mu') === me.usahaAkses);
+    if (App.kunciHarga(boleh) || pend.length) Cloud.queue();
+  };
+
+  /* semua data di server (tanpa batas hari) dalam bentuk yang sama dengan DB, untuk file backup */
+  Cloud.semuaData = async (onN) => {
+    if (Cloud.status === 'offline') throw new Error('internet terputus');
+    const out = blankDB(); let n = 0;
+    for (let akhir = null; ;) {
+      let q = Cloud.sb.from('records').select('collection,id,data').order('collection').order('id').limit(1000);
+      if (akhir) q = q.or(`collection.gt.${akhir.collection},and(collection.eq.${akhir.collection},id.gt."${akhir.id}")`);
+      const { data, error } = await q;
+      if (error) throw error;
+      data.forEach((r) => {
+        const c = r.collection === 'ai_chats' ? 'aiChats' : r.collection, s = SPEC[c];
+        if (!s) return;
+        if (s.kind === 'array') out[c].push(r.data); else if (s.kind === 'single') out[c] = r.data;
+      });
+      n += data.length; onN(n);
+      if (data.length < 1000) break;
+      akhir = data[data.length - 1];
+    }
+    const st = await fetchAll(() => Cloud.sb.rpc('stok_summary').order('barang_id').order('outlet_id'));
+    const ix = new Map(out.barang.map((b) => [b.id, b]));
+    out.barang.forEach((b) => (b.stok = {}));
+    st.forEach((s) => { const b = ix.get(s.barang_id); if (b) b.stok[s.outlet_id] = Number(s.qty); });
+    return out;
   };
 
   /* laporan meminta rentang lebih lama dari yang dimuat */
@@ -172,6 +223,27 @@
     }
   }
 
+  /* sebelum menyimpan barang yang sudah ada: ambil data terbaru di server lalu gabungkan */
+  async function segarkanBarang(ups) {
+    const ls = ups.filter((r) => r.collection === 'barang');
+    for (let i = 0; i < ls.length; i += 100) {
+      const ch = ls.slice(i, i + 100);
+      const { data, error } = await Cloud.sb.from('records').select(COLS).eq('collection', 'barang').in('id', ch.map((r) => r.id));
+      if (error) throw error;
+      const srv = new Map(data.map((x) => [x.id, x]));
+      ch.forEach((r) => {
+        const x = srv.get(r.id);
+        if (!x) { removeLocal('barang', r.id); r.batal = true; return; } /* sudah dihapus dari HP lain */
+        const g = gabungBarang(dasar('barang', r.id), bersih(x.data), r.data);
+        r.data = g; r.sig = sigOf(r);
+        const b = DB.barang.find((y) => y.id === r.id);
+        if (b) { const st = b.stok, skr = bersih(b), asal = JSON.parse(now_.get(r.id)); const f = gabungBarang(asal, g, skr); Object.keys(b).forEach((k) => { if (k !== 'stok' && !(k in f)) delete b[k]; }); Object.assign(b, f); b.stok = st; }
+      });
+    }
+    return ups.filter((r) => !r.batal);
+  }
+  const now_ = new Map(); /* isi barang saat penyimpanan dimulai */
+
   async function sync() {
     if (syncing) { again = true; return; }
     syncing = true;
@@ -182,13 +254,15 @@
       for (const [k, r] of now) { if (r.readOnly) continue; const old = snap.get(k); if (old === r.sig) continue; (old === undefined ? ins : ups).push(r); }
       for (const k of snap.keys()) if (!now.has(k)) { const [c, id] = k.split(SEP); const s = SPEC[c === 'ai_chats' ? 'aiChats' : c]; if (s && !s.readOnly && s.kind === 'array') dels.push([c, id]); }
       if (ins.length) await writeRows(ins, true);
-      if (ups.length) await writeRows(ups, false);
+      now_.clear(); ups.forEach((r) => { if (r.collection === 'barang') now_.set(r.id, JSON.stringify(r.data)); });
+      const kirim = await segarkanBarang(ups);
+      if (kirim.length) await writeRows(kirim, false);
       for (const [c, id] of dels) { const { error } = await Cloud.sb.from('records').delete().eq('collection', c).eq('id', id); if (error && !isRls(error)) throw error; snap.delete(keyOf(c, id)); }
       App.ls.del('mu_pending_' + Cloud.uid);
       setStatus('ok');
     } catch (e) {
       console.warn('sync gagal', e);
-      try { const pend = [...(now || new Map()).values()].filter((r) => !r.readOnly && snap.get(keyOf(r.collection, r.id)) !== r.sig).map(strip); App.ls.set('mu_pending_' + Cloud.uid, JSON.stringify(pend)); } catch (x) {}
+      try { const pend = [...(now || new Map()).values()].filter((r) => !r.readOnly && snap.get(keyOf(r.collection, r.id)) !== r.sig).map((r) => ({ ...strip(r), ...(r.collection === 'barang' ? { base: dasar('barang', r.id) } : {}) })); App.ls.set('mu_pending_' + Cloud.uid, JSON.stringify(pend)); } catch (x) {}
       setStatus('offline');
       setTimeout(sync, 15000);
     } finally {
