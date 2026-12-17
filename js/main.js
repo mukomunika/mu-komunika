@@ -262,7 +262,7 @@
     $('#logout').onclick = async () => {
       App.log('logout', u.nama); App.save();
       if (Cloud && Cloud.on) {
-        if (Cloud.status === 'offline' && !(await App.ask('Ada data yang belum tersimpan. Tetap keluar?', { ok: 'Keluar', danger: true }))) return;
+        if (['offline', 'partial'].includes(Cloud.status) && !(await App.ask('Ada data yang belum tersimpan. Tetap keluar?', { ok: 'Keluar', danger: true }))) return;
         if (Cloud.flush) await Cloud.flush(); else await new Promise((r) => setTimeout(r, 600));
         await Cloud.signOut();
       }
