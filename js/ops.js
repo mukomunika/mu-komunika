@@ -332,7 +332,7 @@
           <select id="is"><option value="">Semua status</option><option value="restock" ${invSt === 'restock' ? 'selected' : ''}>Restock</option><option value="habis" ${invSt === 'habis' ? 'selected' : ''}>Habis</option><option value="aman" ${invSt === 'aman' ? 'selected' : ''}>Aman</option></select>
           <button class="btn" id="b-laris" title="Produk terlaris & tidak laris">📊 Produk laris</button>
           <button class="btn btn-maron" id="b-pdf">🖨️ Cetak PDF stok</button>
-          ${kelola ? '<button class="btn" id="b-kat">🏷️ Kategori</button><a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
+          ${App.user().role === 'owner' ? '<button class="btn" id="b-sama" title="Samakan stok satu toko dengan file stock opname (PDF / CSV)">📥 Samakan stok</button>' : ''}${kelola ? '<button class="btn" id="b-kat">🏷️ Kategori</button><a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama produk</th><th>Kategori</th><th class="num">Modal</th><th class="num">Jual</th>${outs.map((o) => `<th class="num">Stok ${esc(shortOutlet(o))}</th>`).join('')}${outs.length > 1 ? '<th class="num">Total</th>' : ''}<th class="num">Min</th><th>Status</th>${kelola ? '<th></th>' : ''}</tr></thead><tbody>
         ${list.map((b) => {
           const o1 = outs.length === 1 ? outs[0].id : null;
@@ -365,6 +365,7 @@
       App.pasangScanner('stok', (code) => { if (location.hash.replace('#', '').split('?')[0] === 'stok' && invTab === 'barang' && $('#iq')) scanInv(code); });
       $('#b-pdf', box).onclick = () => App.cetakStok({ kat: invKat, status: invSt });
       $('#b-laris', box).onclick = () => bukaLaris(all, outs, outlet);
+      if ($('#b-sama', box)) $('#b-sama', box).onclick = () => samakanStok(outlet, el);
       $('#ik', box).onchange = (e) => { invKat = e.target.value; App.views.stok(el); };
       $('#is', box).onchange = (e) => { invSt = e.target.value; App.views.stok(el); };
       if (kelola) {
@@ -452,6 +453,63 @@
         : App.csv(`produk-tidak-laris-${larD1}_${larD2}.csv`, [['Produk', 'Kategori', 'Stok', 'Nilai stok'], ...slow.map((b) => [b.nama, katNama(b.kat), stokOf(b), nilaiOf(b)])]);
     };
     App.modal('📊 Produk terlaris & tidak laris', '', { wide: true, onMount: (m) => draw(m) });
+  }
+
+  /* SAMAKAN STOK DARI FILE — owner. Stok satu toko disetel sama dengan file (PDF Lembar Cek Stok / CSV);
+     stok toko lain tidak disentuh. Pratinjau dulu, baru diterapkan. */
+  function samakanStok(outlet, el) {
+    const S = { o: outlet !== 'all' ? outlet : '', items: null, file: '', nol: true, baru: true };
+    const opsi = () => ({ nolkanSisanya: S.nol, buatBaru: S.baru, angkaSama: true });
+    App.modal('📥 Samakan stok dengan file', `<div id="ss-b"></div>`, {
+      wide: true,
+      onMount: (m, close) => {
+        const draw = () => {
+          const rep = S.items && S.o ? App.sinkronStok(S.o, S.items, { ...opsi(), uji: true }) : null;
+          const nm = S.o ? App.outletName(S.o) : '';
+          const ubah = rep ? rep.ubah.sort((a, b) => a.nama.localeCompare(b.nama)) : [];
+          $('#ss-b', m).innerHTML = `<p class="small muted" style="margin-top:0">Stok toko yang dipilih disetel <b>sama persis</b> dengan file. Stok toko lain tidak berubah. Setiap perubahan dicatat di Riwayat Stok.</p>
+            <div class="grid g2">
+              <label class="f">Toko<select id="ss-o"><option value="">— pilih toko —</option>${DB.outlets.map((o) => `<option value="${o.id}" ${S.o === o.id ? 'selected' : ''}>${esc(o.nama)}</option>`).join('')}</select></label>
+              <label class="f">File stok (PDF Lembar Cek Stok / CSV)<input type="file" id="ss-f" accept=".pdf,.csv,.txt,application/pdf,text/csv"></label></div>
+            <label class="row small" style="gap:6px;margin-top:8px"><input type="checkbox" id="ss-nol" ${S.nol ? 'checked' : ''}> Produk di toko ini yang <b>tidak ada di file</b> dijadikan 0</label>
+            <label class="row small" style="gap:6px"><input type="checkbox" id="ss-baru" ${S.baru ? 'checked' : ''}> Produk di file yang belum ada di katalog <b>dibuat baru</b> (khusus toko ini)</label>
+            <div id="ss-msg" class="small" style="margin-top:8px">${S.file ? `📄 ${esc(S.file)} · <b>${S.items.length}</b> baris · total <b>${fmtNum(sum(S.items, (i) => Math.max(0, i.stok || 0)))}</b> pcs` : ''}</div>
+            ${rep ? `<div class="grid g4" style="margin:10px 0">
+                <div class="stat"><div class="lbl">Cocok</div><div class="val">${fmtNum(rep.cocokBarcode + rep.cocokNama)}</div></div>
+                <div class="stat"><div class="lbl">Nama mirip</div><div class="val">${fmtNum(rep.cocokMirip.length)}</div></div>
+                <div class="stat"><div class="lbl">${S.baru ? 'Produk baru' : 'Tidak dikenal'}</div><div class="val">${fmtNum(S.baru ? rep.dibuat.length : rep.tidakDikenal.length)}</div></div>
+                <div class="stat"><div class="lbl">Stok berubah</div><div class="val">${fmtNum(ubah.length)}</div></div></div>
+              ${rep.stokTakTerbaca.length ? `<div class="alert warn">⚠️ <div>Stok tidak terbaca (dilewati): ${esc(rep.stokTakTerbaca.join(', '))}</div></div>` : ''}
+              ${!S.baru && rep.tidakDikenal.length ? `<div class="alert warn">⚠️ <div><b>Tidak ditemukan di katalog (dilewati):</b> ${esc(rep.tidakDikenal.join(', '))}</div></div>` : ''}
+              ${rep.cocokMirip.length ? `<details style="margin:6px 0"><summary class="small"><b>${rep.cocokMirip.length}</b> nama dicocokkan karena mirip — periksa</summary><div class="small" style="max-height:160px;overflow:auto">${rep.cocokMirip.map((x) => `<div>${esc(x)}</div>`).join('')}</div></details>` : ''}
+              ${S.baru && rep.dibuat.length ? `<details style="margin:6px 0"><summary class="small"><b>${rep.dibuat.length}</b> produk baru akan dibuat</summary><div class="small" style="max-height:160px;overflow:auto">${rep.dibuat.map((x) => `<div>${esc(x)}</div>`).join('')}</div></details>` : ''}
+              <div class="tbl-wrap" style="max-height:40vh;overflow:auto"><table class="t"><thead><tr><th>Produk</th><th class="num">Stok ${esc(shortOutlet(DB.outlets.find((o) => o.id === S.o) || {}))} sekarang</th><th class="num">Jadi</th><th class="num">Selisih</th></tr></thead><tbody>
+                ${ubah.map((u) => `<tr><td>${esc(u.nama)}${u.baruDibuat ? ' <span class="badge">baru</span>' : ''}${u.luar ? ' <span class="badge" title="Tidak ada di file">tidak di file</span>' : ''}</td><td class="num">${fmtNum(u.lama)}</td><td class="num"><b>${fmtNum(u.baru)}</b></td><td class="num"><span class="badge ${u.baru - u.lama < 0 ? 'bad' : 'good'}">${u.baru - u.lama > 0 ? '+' : ''}${fmtNum(u.baru - u.lama)}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Stok sudah sama dengan file. Tidak ada yang perlu diubah.</td></tr>'}
+              </tbody></table></div>
+              <div class="row" style="margin-top:12px"><span class="small muted grow">Total stok ${esc(nm)} setelah disamakan: <b>${fmtNum(rep.totalFile)}</b> pcs</span><button class="btn" id="ss-x">Batal</button><button class="btn primary" id="ss-go" ${ubah.length || rep.dibuat.length ? '' : 'disabled'}>Terapkan ke ${esc(nm)}</button></div>` : ''}`;
+          $('#ss-o', m).onchange = (e) => { S.o = e.target.value; draw(); };
+          $('#ss-nol', m).onchange = (e) => { S.nol = e.target.checked; draw(); };
+          $('#ss-baru', m).onchange = (e) => { S.baru = e.target.checked; draw(); };
+          $('#ss-f', m).onchange = async (e) => {
+            const f = e.target.files[0]; if (!f) return;
+            $('#ss-msg', m).textContent = '⏳ Membaca file…';
+            try {
+              const items = await App.bacaFileStok(f);
+              if (!items.length) throw new Error('Tidak ada baris stok yang terbaca dari file ini.');
+              S.items = items; S.file = f.name; draw();
+            } catch (x) { $('#ss-msg', m).innerHTML = `<span class="st-txt-habis">❌ ${esc(x.message || x)}</span>`; }
+          };
+          if ($('#ss-x', m)) $('#ss-x', m).onclick = close;
+          if ($('#ss-go', m)) $('#ss-go', m).onclick = () => {
+            if (!confirm(`Samakan stok ${nm} dengan file ${S.file}?\n${ubah.length} produk berubah. Stok toko lain tidak disentuh.`)) return;
+            const r = App.sinkronStok(S.o, S.items, opsi());
+            close(); App.views.stok(el);
+            toast(`Stok ${nm} sudah disamakan: ${r.ubah.length} produk berubah, total ${fmtNum(r.totalStok)} pcs`, 'good');
+          };
+        };
+        draw();
+      },
+    });
   }
 
   /* kategori custom */
