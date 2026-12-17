@@ -305,6 +305,10 @@
 
   /* =================== INVENTORY =================== */
   let invTab = 'barang', invKat = '', invQ = '', invSt = '';
+  /* penjualan per produk: periode, filter terlaris / tidak laris, urutan */
+  let invD1 = addDays(dstr(), -29), invD2 = dstr(), invLaris = '', invUrut = 'nama';
+  const TOP_N = 10;
+  const tglD = (d) => fmtTgl(d + 'T12:00:00');
   App.views.stok = (el) => {
     const outlet = App.outletId();
     const kelola = App.can('stok.kelola');
@@ -318,7 +322,29 @@
 
     if (invTab === 'barang') {
       const all = DB.barang.filter((b) => App.diOutlets(b, outs));
-      const list = all.filter((b) => (!invKat || b.kat === invKat) && (!invQ || b.nama.toLowerCase().includes(invQ.toLowerCase()) || String(b.barcode || '').trim().toLowerCase() === invQ.trim().toLowerCase()) && (!invSt || worst(b) === invSt)).sort((x, y) => x.nama.localeCompare(y.nama));
+      /* jumlah terjual per barang di periode terpilih (transaksi batal tidak dihitung) */
+      if (invD1 > invD2) [invD1, invD2] = [invD2, invD1];
+      const [ta, tb] = App.isoRange(invD1, invD2);
+      const jual = {}, omz = {};
+      App.trxIn(ta, tb, outlet).forEach((t) => (t.items || []).forEach((i) => {
+        if (!i.barangId || (i.ppob && !i.custom)) return;
+        jual[i.barangId] = (jual[i.barangId] || 0) + (+i.qty || 0);
+        omz[i.barangId] = (omz[i.barangId] || 0) + (+i.harga || 0) * (+i.qty || 0) - (+i.diskon || 0);
+      }));
+      const qj = (b) => jual[b.id] || 0;
+      const peringkat = all.filter((b) => qj(b) > 0).sort((x, y) => qj(y) - qj(x) || (omz[y.id] || 0) - (omz[x.id] || 0));
+      const rank = new Map(peringkat.slice(0, TOP_N).map((b, i) => [b.id, i + 1]));
+      const sepi = (b) => qj(b) <= 0; /* tidak terjual sama sekali di periode ini */
+      const lakuOf = (b) => (rank.has(b.id) ? 'top' : sepi(b) ? 'slow' : '');
+      const nSepi = all.filter(sepi).length;
+      const nilaiSepi = sum(all.filter(sepi), (b) => sum(outs, (o) => Math.max(0, b.stok[o.id] || 0) * App.hargaAktif(b, o.id).modal));
+      const urut = invLaris === 'top' || invUrut === 'laku' ? (x, y) => qj(y) - qj(x) || x.nama.localeCompare(y.nama) : invUrut === 'sepi' ? (x, y) => qj(x) - qj(y) || totStok(y) - totStok(x) : (x, y) => x.nama.localeCompare(y.nama);
+      const list = all.filter((b) => (!invKat || b.kat === invKat) && (!invQ || b.nama.toLowerCase().includes(invQ.toLowerCase()) || String(b.barcode || '').trim().toLowerCase() === invQ.trim().toLowerCase()) && (!invSt || worst(b) === invSt) && (!invLaris || lakuOf(b) === invLaris)).sort(urut);
+      const per = `${tglD(invD1)} – ${tglD(invD2)}`;
+      const preset = [['7', '7 hari'], ['30', '30 hari'], ['bln', 'Bulan ini'], ['blnlalu', 'Bulan lalu']];
+      const rangePreset = (k) => { const t = dstr(); if (k === 'bln') return [t.slice(0, 8) + '01', t]; if (k === 'blnlalu') { const a = addDays(t.slice(0, 8) + '01', -1); return [a.slice(0, 8) + '01', a]; } return [addDays(t, 1 - +k), t]; };
+      const presetOn = (k) => { const [a, z] = rangePreset(k); return invD1 === a && invD2 === z; };
+      const lakuBadge = (b) => rank.has(b.id) ? `<span class="badge laris-top" title="Peringkat ${rank.get(b.id)} penjualan terbanyak ${per}">🔥 Terlaris #${rank.get(b.id)}</span>` : sepi(b) ? `<span class="badge laris-slow" title="Tidak terjual sama sekali ${per}">🐢 Tidak laris</span>` : '';
       const nilai = sum(all, (b) => sum(outs, (o) => Math.max(0, b.stok[o.id] || 0) * App.hargaAktif(b, o.id).modal));
       const nRestock = all.filter((b) => worst(b) === 'restock').length, nHabis = all.filter((b) => worst(b) === 'habis').length;
       box.innerHTML = `<div class="grid g4" style="margin-bottom:14px">
@@ -326,13 +352,27 @@
           <div class="stat"><div class="lbl">Total stok ${outlet === 'all' ? 'semua toko' : 'gudang'}</div><div class="val">${fmtNum(sum(all, totStok))} <span class="small muted">pcs</span></div></div>
           <div class="stat"><div class="lbl">Nilai aset stok (modal FIFO)</div><div class="val">${rp(nilai)}</div></div>
           <div class="stat"><div class="lbl">Perlu tindakan</div><div class="val"><span class="st-txt-restock">${nRestock} restock</span> · <span class="st-txt-habis">${nHabis} habis</span></div></div></div>
+        <div class="card" style="margin-bottom:14px"><div class="row laris-head">
+            <b>📊 Penjualan produk</b><span class="grow"></span>
+            <div class="seg">${preset.map(([k, n]) => `<button type="button" class="${presetOn(k) ? 'on' : ''}" data-pr="${k}">${n}</button>`).join('')}</div>
+            <div class="row laris-tgl"><input type="date" id="id1" value="${invD1}" max="${dstr()}"><span class="muted">s/d</span><input type="date" id="id2" value="${invD2}" max="${dstr()}"></div></div>
+          <div class="laris-grid">
+            <div class="laris-box top"><div class="laris-h"><span>🔥 Terlaris</span><span class="small muted grow">${TOP_N} teratas</span><button type="button" class="btn sm" data-lf="top">Lihat semua</button></div>
+              ${peringkat.slice(0, 5).map((b, i) => `<div class="laris-r"><span class="laris-no">${i + 1}</span><span class="grow">${esc(b.nama)}</span><b>${fmtNum(qj(b))}</b><span class="small muted">pcs</span></div>`).join('') || '<div class="small muted">Belum ada penjualan barang di periode ini.</div>'}</div>
+            <div class="laris-box slow"><div class="laris-h"><span>🐢 Tidak laris</span><span class="small muted grow">0 terjual</span><button type="button" class="btn sm" data-lf="slow">Lihat semua</button></div>
+              <div class="laris-big">${fmtNum(nSepi)} <span class="small muted">produk tidak terjual</span></div>
+              <div class="small">Nilai stok yang mengendap: <b>${rp(nilaiSepi)}</b></div>
+              <div class="small muted" style="margin-top:4px">Pertimbangkan promo / bundling, atau kurangi pembelian produk ini.</div></div>
+          </div></div>
         <div class="card"><div class="row" style="margin-bottom:10px;flex-wrap:wrap">
           <input id="iq" placeholder="Cari nama produk / scan barcode…" value="${esc(invQ)}" style="flex:1;min-width:180px">
           <select id="ik"><option value="">Semua kategori</option>${App.katBarang().map((k) => `<option value="${k.id}" ${invKat === k.id ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>
+          <select id="il"><option value="">Semua produk</option><option value="top" ${invLaris === 'top' ? 'selected' : ''}>🔥 Terlaris</option><option value="slow" ${invLaris === 'slow' ? 'selected' : ''}>🐢 Tidak laris</option></select>
+          <select id="iu"><option value="nama" ${invUrut === 'nama' ? 'selected' : ''}>Urut: Nama A–Z</option><option value="laku" ${invUrut === 'laku' ? 'selected' : ''}>Urut: Paling laku</option><option value="sepi" ${invUrut === 'sepi' ? 'selected' : ''}>Urut: Paling sepi</option></select>
           <select id="is"><option value="">Semua status</option><option value="restock" ${invSt === 'restock' ? 'selected' : ''}>Restock</option><option value="habis" ${invSt === 'habis' ? 'selected' : ''}>Habis</option><option value="aman" ${invSt === 'aman' ? 'selected' : ''}>Aman</option></select>
           <button class="btn btn-maron" id="b-pdf">🖨️ Cetak PDF stok</button>
           ${kelola ? '<button class="btn" id="b-kat">🏷️ Kategori</button><a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
-        <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama produk</th><th>Kategori</th><th class="num">Modal</th><th class="num">Jual</th>${outs.map((o) => `<th class="num">Stok ${esc(shortOutlet(o))}</th>`).join('')}${outs.length > 1 ? '<th class="num">Total</th>' : ''}<th class="num">Min</th><th>Status</th>${kelola ? '<th></th>' : ''}</tr></thead><tbody>
+        <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama produk</th><th>Kategori</th><th class="num">Modal</th><th class="num">Jual</th>${outs.map((o) => `<th class="num">Stok ${esc(shortOutlet(o))}</th>`).join('')}${outs.length > 1 ? '<th class="num">Total</th>' : ''}<th class="num" title="Terjual ${per}">Terjual</th><th class="num">Min</th><th>Status</th>${kelola ? '<th></th>' : ''}</tr></thead><tbody>
         ${list.map((b) => {
           const o1 = outs.length === 1 ? outs[0].id : null;
           const has = outs.filter((o) => App.diOutlet(b, o.id)).map((o) => App.hargaAktif(b, o.id));
@@ -341,16 +381,17 @@
           const rentang = (k) => { const v = has.map((h) => h[k]), a = Math.min(...v), z = Math.max(...v); return v.length < 2 || a === z ? fmtNum(ha[k]) : `${fmtNum(a)} – ${fmtNum(z)}`; };
           const ind = App.indukKeteng(b);
           const w = worst(b);
-          return `<tr><td><div class="bc-row">${kelola ? `<button type="button" class="bc-btn ${b.barcode ? 'on' : ''}" data-bc="${b.id}" title="${b.barcode ? 'Barcode ' + esc(b.barcode) + ' — klik untuk ganti' : 'Belum ada barcode — klik lalu scan'}">${App.ic('barcode', 16)}</button>` : ''}<div><b>${esc(b.nama)}</b>${b.barcode ? `<div class="bc-kode">${esc(b.barcode)}</div>` : ''}</div></div>${ind ? `<div class="small muted">keteng dari ${esc(ind.nama)} · isi ${b.isi}</div>` : ''}${b.blank ? ' <span class="badge">blank</span>' : ''}${ha.lapis > 1 ? ' <span class="badge" title="Ada beberapa harga modal (FIFO)">FIFO ×' + ha.lapis + '</span>' : ''}</td>
+          return `<tr><td><div class="bc-row">${kelola ? `<button type="button" class="bc-btn ${b.barcode ? 'on' : ''}" data-bc="${b.id}" title="${b.barcode ? 'Barcode ' + esc(b.barcode) + ' — klik untuk ganti' : 'Belum ada barcode — klik lalu scan'}">${App.ic('barcode', 16)}</button>` : ''}<div><b>${esc(b.nama)}</b>${b.barcode ? `<div class="bc-kode">${esc(b.barcode)}</div>` : ''}</div></div>${ind ? `<div class="small muted">keteng dari ${esc(ind.nama)} · isi ${b.isi}</div>` : ''}${lakuBadge(b) ? ' ' + lakuBadge(b) : ''}${b.blank ? ' <span class="badge">blank</span>' : ''}${ha.lapis > 1 ? ' <span class="badge" title="Ada beberapa harga modal (FIFO)">FIFO ×' + ha.lapis + '</span>' : ''}</td>
             <td><span class="badge" style="background:${katWarna(b.kat)}22;color:${katWarna(b.kat)}">${esc(katNama(b.kat))}</span>${b.sparepart ? ' <span class="badge">sparepart</span>' : ''}</td>
             <td class="num">${rentang('modal')}</td><td class="num">${b.sparepart ? '-' : rentang('jual')}</td>
             ${outs.map((o) => { const s = App.stokStatus(b, o.id); return `<td class="num"><span class="${s === 'habis' ? 'st-txt-habis' : s === 'restock' ? 'st-txt-restock' : ''}">${b.stok[o.id] || 0}</span></td>`; }).join('')}
             ${outs.length > 1 ? `<td class="num"><b>${totStok(b)}</b></td>` : ''}
+            <td class="num">${qj(b) ? fmtNum(qj(b)) : '<span class="muted">0</span>'}</td>
             <td class="num">${b.min}</td>
             <td>${w === 'habis' ? '<span class="badge st-habis">HABIS</span>' : w === 'restock' ? '<span class="badge st-restock">RESTOCK</span>' : '<span class="badge good">Aman</span>'}</td>
             ${kelola ? `<td><div class="row"><button class="btn sm" data-rs="${b.id}">+ Stok</button><button class="btn sm" data-op="${b.id}">Opname</button><button class="btn sm" data-ed="${b.id}">Edit</button></div></td>` : ''}</tr>`;
-        }).join('') || `<tr><td colspan="12" class="muted">Tidak ada barang untuk filter ini.</td></tr>`}
-        </tbody></table></div><p class="small muted">Status: <span class="badge st-restock">RESTOCK</span> stok ≤ minimum · <span class="badge st-habis">HABIS</span> stok 0. Harga jual tetap sampai diubah lewat Edit / + Stok di toko itu. Harga modal mengikuti FIFO (stok masuk paling lama dijual duluan).</p></div>`;
+        }).join('') || `<tr><td colspan="14" class="muted">Tidak ada barang untuk filter ini.</td></tr>`}
+        </tbody></table></div><p class="small muted">Status: <span class="badge st-restock">RESTOCK</span> stok ≤ minimum · <span class="badge st-habis">HABIS</span> stok 0. Harga jual tetap sampai diubah lewat Edit / + Stok di toko itu. Harga modal mengikuti FIFO (stok masuk paling lama dijual duluan).<br><span class="badge laris-top">🔥 Terlaris #n</span> ${TOP_N} produk dengan jumlah terjual terbanyak · <span class="badge laris-slow">🐢 Tidak laris</span> tidak terjual sama sekali pada periode ${per}. Transaksi yang dibatalkan tidak dihitung.</p></div>`;
       $('#iq', box).oninput = (e) => { invQ = e.target.value; const p = e.target.selectionStart; App.views.stok(el); const i = $('#iq', el); i.focus(); i.setSelectionRange(p, p); };
       /* scan barcode di Inventory: barang terdaftar → ditampilkan; belum terdaftar → pilih barangnya untuk disimpan */
       const scanInv = (code) => {
@@ -365,6 +406,12 @@
       $('#b-pdf', box).onclick = () => App.cetakStok({ kat: invKat, status: invSt });
       $('#ik', box).onchange = (e) => { invKat = e.target.value; App.views.stok(el); };
       $('#is', box).onchange = (e) => { invSt = e.target.value; App.views.stok(el); };
+      $('#il', box).onchange = (e) => { invLaris = e.target.value; App.views.stok(el); };
+      $('#iu', box).onchange = (e) => { invUrut = e.target.value; App.views.stok(el); };
+      $$('[data-lf]', box).forEach((x) => (x.onclick = () => { invLaris = x.dataset.lf; App.views.stok(el); $('#iq', el).scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+      $$('[data-pr]', box).forEach((x) => (x.onclick = () => { [invD1, invD2] = rangePreset(x.dataset.pr); App.views.stok(el); }));
+      $('#id1', box).onchange = (e) => { if (e.target.value) { invD1 = e.target.value; App.views.stok(el); } };
+      $('#id2', box).onchange = (e) => { if (e.target.value) { invD2 = e.target.value; App.views.stok(el); } };
       if (kelola) {
         $('#b-add', box).onclick = () => formBarang(null, el);
         $$('[data-bc]', box).forEach((x) => (x.onclick = () => App.formBarcode(DB.barang.find((y) => y.id === x.dataset.bc), () => App.views.stok(el))));
