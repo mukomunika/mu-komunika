@@ -152,7 +152,7 @@
       r.onsuccess = () => res(r.result); r.onerror = () => { dbp = null; rej(r.error); };
     }));
     const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
-    return { get: (k) => tx('readonly', (st) => st.get(k)), set: (k, v) => tx('readwrite', (st) => st.put(v, k)), del: (k) => tx('readwrite', (st) => st.delete(k)) };
+    return { get: (k) => tx('readonly', (st) => st.get(k)), set: (k, v) => tx('readwrite', (st) => st.put(v, k)), del: (k) => tx('readwrite', (st) => st.delete(k)), keys: () => tx('readonly', (st) => st.getAllKeys()) };
   })();
   const kunciAntre = () => 'pending_' + Cloud.uid;
   const lsAntre = () => { try { return JSON.parse(localStorage.getItem('mu_pending_' + Cloud.uid) || '[]') || []; } catch (e) { return []; } };
@@ -175,6 +175,15 @@
       catch (x) { if (!simpanAntre.warned) { simpanAntre.warned = true; toast('Penyimpanan perangkat penuh: jangan tutup aplikasi sampai status Tersinkron.', 'bad'); } }
     }
   }
+  /* antrean milik akun LAIN yang pernah login di perangkat ini (kasir bergantian di satu HP / laptop).
+     Dulu data itu hanya terkirim bila akun tersebut login lagi di perangkat yang sama → penjualan tidak masuk laporan. */
+  async function antreLain() {
+    const out = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('mu_pending_') && k !== 'mu_pending_' + Cloud.uid) { const rows = JSON.parse(localStorage.getItem(k) || '[]') || []; if (rows.length) out.push({ uid: k.slice(11), rows }); } } } catch (e) {}
+    try { for (const k of (await IDB.keys()) || []) { if (String(k).startsWith('pending_') && k !== kunciAntre()) { const rows = (await IDB.get(k)) || []; if (rows.length) out.push({ uid: String(k).slice(8), rows }); } } } catch (e) {}
+    return out;
+  }
+  Cloud.antreLainN = 0;
   const belumTerkirim = (now) => [...now.values()].filter((r) => !r.readOnly && snap.get(keyOf(r.collection, r.id)) !== r.sig).map((r) => ({ ...strip(r), ...(r.collection === 'barang' ? { base: dasar('barang', r.id) } : {}) }));
 
   /* ---------- muat awal ---------- */
@@ -205,8 +214,14 @@
     Cloud.antreN = pend.length;
     pend.forEach((r) => applyRow(r, false));
     if (pend.length) console.info('antrean dari sesi sebelumnya:', pend.length, 'data');
+    /* ikut kirim data tertunda akun lain di perangkat ini — hanya data yang BELUM ada di server (tidak menimpa
+       perubahan terbaru). Antrean akun itu tidak dihapus di sini; bersih sendiri saat akun itu login lagi. */
+    let nLain = 0;
+    for (const x of await antreLain()) x.rows.forEach((r) => { const sp = r && SPEC[r.collection]; if (!sp || sp.kind !== 'array' || r.collection === 'barang' || snap.has(keyOf(r.collection, r.id)) || (DB[r.collection] || []).some((y) => y.id === r.id)) return; applyRow(r, false); nLain++; });
+    Cloud.antreLainN = nLain;
+    if (nLain) { console.info('data tertunda akun lain ikut dikirim:', nLain); toast(`${nLain} data tertunda dari akun lain di perangkat ini ikut dikirim`, 'good'); }
     const boleh = DB.outlets.filter((o) => !me || !me.usahaAkses || (o.usaha || 'mu') === me.usahaAkses);
-    if (App.kunciHarga(boleh) || pend.length) Cloud.queue();
+    if (App.kunciHarga(boleh) || pend.length || nLain) Cloud.queue();
   };
 
   /* semua data di server (tanpa batas hari) dalam bentuk yang sama dengan DB, untuk file backup */
@@ -294,6 +309,30 @@
     catatGagal(chunk[0], error); /* tetap di antrean & dicoba lagi tiap menit; data lain jalan terus */
   }
 
+  /* Jam / tanggal perangkat salah → transaksi tercatat di tanggal lain dan tidak muncul di laporan hari itu.
+     Setelah menyimpan, bandingkan jam perangkat dengan jam server (updated_at data yang baru disimpan). */
+  async function cekJam() {
+    Cloud.jamDicek = true;
+    try {
+      const t0 = Date.now();
+      const { data } = await Cloud.sb.from('records').select('updated_at').order('updated_at', { ascending: false }).limit(1);
+      const t1 = Date.now();
+      if (!data || !data[0] || !data[0].updated_at) return;
+      const server = new Date(data[0].updated_at).getTime();
+      if (server <= t0 - 120000) return; /* bukan data yang baru saja disimpan */
+      const selisih = (t0 + t1) / 2 - server;
+      Cloud.selisihJam = selisih;
+      if (Math.abs(selisih) > 10 * 60000) {
+        const mnt = Math.round(Math.abs(selisih) / 60000);
+        const teks = mnt >= 1440 ? Math.round(mnt / 1440) + ' hari' : mnt >= 60 ? Math.round(mnt / 60) + ' jam' : mnt + ' menit';
+        App.modal('⚠️ Jam / tanggal perangkat salah', `<div class="alert warn"><div>Jam di perangkat ini <b>${selisih > 0 ? 'lebih cepat' : 'terlambat'} ${teks}</b> dari jam server
+          (sekarang seharusnya <b>${fmtTglJam(new Date(server + (t1 - t0) / 2).toISOString())}</b>).</div></div>
+          <p>Transaksi yang dimasukkan akan tercatat di <b>tanggal / jam yang salah</b>, sehingga tidak muncul di laporan hari ini.</p>
+          <p>Perbaiki: buka <b>Pengaturan HP → Tanggal & waktu</b> → aktifkan <b>Tanggal & waktu otomatis</b> dan <b>Zona waktu otomatis</b>, lalu buka lagi aplikasi.</p>`, {});
+      }
+    } catch (e) { Cloud.jamDicek = false; }
+  }
+
   /* ---------- sesi login: pulihkan otomatis; bila tidak bisa, minta PIN di tempat (tanpa memuat ulang) ---------- */
   async function pulihkanSesi() {
     try {
@@ -357,7 +396,13 @@
       if (!ses || !ses.session) { const e = new Error('Sesi login tidak ada / sudah habis'); e.jenis = 'auth'; throw e; }
       const ins = [], ups = [], dels = [];
       for (const [k, r] of now) { if (r.readOnly) continue; const old = snap.get(k); if (old === r.sig) continue; (old === undefined ? ins : ups).push(r); }
-      for (const k of snap.keys()) if (!now.has(k)) { const [c, id] = k.split(SEP); const s = SPEC[c === 'ai_chats' ? 'aiChats' : c]; if (s && !s.readOnly && s.kind === 'array') dels.push([c, id]); }
+      for (const k of snap.keys()) if (!now.has(k)) {
+        const [c, id] = k.split(SEP); const s = SPEC[c === 'ai_chats' ? 'aiChats' : c];
+        /* transaksi tidak pernah dihapus aplikasi (dibatalkan = status 'batal'): bila hilang dari perangkat ini
+           (data perangkat tidak lengkap / rusak), JANGAN hapus dari server */
+        if (c === 'transaksi') { snap.delete(k); continue; }
+        if (s && !s.readOnly && s.kind === 'array') dels.push([c, id]);
+      }
       if (ins.length || ups.length) await simpanAntre(belumTerkirim(now)); /* catat dulu, baru kirim */
       if (ins.length) await writeRows(ins, true);
       now_.clear(); ups.forEach((r) => { if (r.collection === 'barang') now_.set(r.id, JSON.stringify(r.data)); });
@@ -365,6 +410,7 @@
       if (kirim.length) await writeRows(kirim, false);
       for (const [c, id] of dels) { const { error, status } = await Cloud.sb.from('records').delete().eq('collection', c).eq('id', id); if (error && !isRls(error)) { error.jenis = jenisGagal(error, status); throw error; } snap.delete(keyOf(c, id)); }
       Cloud.lastErr = null;
+      if (ins.length && !Cloud.jamDicek) cekJam();
       await simpanAntre(belumTerkirim(rowsNow())); /* hitung ulang: barang yang dihapus/digabung sudah berubah */
       if (Cloud.gagal.length) { setStatus('partial'); setTimeout(sync, 60000); } else setStatus('ok');
     } catch (e) {
@@ -410,7 +456,8 @@
     const detail = [e ? `Kode: ${e.kode || '-'} · ${e.pesan}` : '', ...Cloud.gagal.map((g) => `${g.ket}: ${g.kode || ''} ${g.pesan}`)].filter(Boolean).join('\n');
     App.modal('Status penyimpanan cloud', `<p>${esc(sebab)}</p>
       <p class="small muted">Data menunggu dikirim di perangkat ini: <b>${antre}</b>${e ? ` · gagal terakhir ${fmtTglJam(e.t)}` : ''} · versi ${esc(window.MU_VER || '')}</p>
-      ${lain.length ? `<div class="alert warn">Ada data tertunda milik akun lain di perangkat ini (${esc(lain.join(', '))}). Data itu terkirim setelah akun tersebut login di perangkat ini.</div>` : ''}
+      ${lain.length || Cloud.antreLainN ? `<div class="alert warn">Ada data tertunda milik akun lain di perangkat ini${lain.length ? ` (${esc(lain.join(', '))})` : ''}. Data yang belum ada di server ikut dikirim dari akun ini${Cloud.antreLainN ? ` (${Cloud.antreLainN} data)` : ''}.</div>` : ''}
+      ${Cloud.selisihJam && Math.abs(Cloud.selisihJam) > 600000 ? `<div class="alert warn">Jam perangkat ini selisih ${Math.round(Cloud.selisihJam / 60000)} menit dari server — transaksi tercatat di jam / tanggal yang salah.</div>` : ''}
       ${detail ? `<textarea readonly rows="5" style="width:100%;font-size:12px">${esc(detail)}</textarea><p class="small muted">Salin teks di atas bila perlu dikirim ke admin / teknisi.</p>` : ''}`, {
       foot: `${e && e.jenis === 'auth' ? '<button class="btn" id="si-out">Masuk lagi</button>' : ''}<button class="btn primary" id="si-go">Kirim sekarang</button>`,
       onMount: (m, close) => {
