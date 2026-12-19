@@ -448,7 +448,14 @@ App.stokJual = (b, o) => {
 App.diOutlet = (b, o) => !o || o === 'all' || !Array.isArray(b.outlets) || b.outlets.includes(o) || ((b.stok || {})[o] || 0) !== 0;
 App.diOutlets = (b, outs) => outs.some((x) => App.diOutlet(b, x.id || x));
 /* ---------- barcode (mesin scan) ---------- */
-App.cariBarcode = (code, o) => { const c = String(code || '').trim().toLowerCase(); return c ? DB.barang.find((x) => String(x.barcode || '').trim().toLowerCase() === c && App.diOutlet(x, o)) || null : null; };
+/* cocokkan barcode; angka nol di depan diabaikan (barcode dari Excel sering kehilangan 0 di depan) */
+App.normBarcode = (v) => { const s = String(v || '').trim().toLowerCase().replace(/\s+/g, ''); return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s; };
+App.cariBarcode = (code, o) => {
+  const c = String(code || '').trim().toLowerCase(); if (!c) return null;
+  const n = App.normBarcode(c);
+  return DB.barang.find((x) => String(x.barcode || '').trim().toLowerCase() === c && App.diOutlet(x, o))
+    || DB.barang.find((x) => x.barcode && App.normBarcode(x.barcode) === n && App.diOutlet(x, o)) || null;
+};
 /* barcode bentrok = dipakai barang lain yang dijual di toko yang sama */
 App.bcBentrok = (b, v) => DB.barang.find((x) => x.id !== b.id && String(x.barcode || '').trim().toLowerCase() === v.toLowerCase() && DB.outlets.some((o) => App.diOutlet(x, o.id) && App.diOutlet(b, o.id)));
 App.setBarcode = (b, v) => { const lain = App.bcBentrok(b, v); if (lain) return lain; b.barcode = v; App.log('barcode barang', `${b.nama}: ${v}`); App.save(); return null; };
@@ -490,23 +497,51 @@ App.pilihBarangBarcode = (code, o, onPick) => App.modal('Barcode belum terdaftar
     q.oninput = draw; draw();
   },
 });
-/* tangkap input mesin scan (mengetik sangat cepat lalu Enter) saat tidak sedang mengetik di kolom isian */
+/* tangkap input mesin scan (mengetik sangat cepat) di mana pun kursor berada:
+   - kursor di luar kolom isian: ≥4 karakter cepat lalu Enter
+   - kursor di kolom isian lain (nomor tujuan, jumlah bayar, dll): ≥6 karakter super cepat → teks scan dihapus dari kolom itu, barang masuk keranjang
+   - mesin scan tanpa Enter: ≥6 karakter super cepat lalu berhenti
+   Kolom cari khusus (k-q kasir, iq inventory) tetap memakai Enter-nya sendiri. onScan mengembalikan true bila scan dipakai. */
 App.pasangScanner = (key, onScan) => {
   App._scan = App._scan || {};
-  if (App._scan[key]) document.removeEventListener('keydown', App._scan[key]);
-  let buf = '', last = 0;
-  const h = (e) => {
-    const t = e.target, ketik = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-    if (ketik || $('#modal-root .modal-bg') || e.ctrlKey || e.altKey || e.metaKey) { buf = ''; return; }
-    const now = Date.now();
-    if (now - last > 80) buf = '';
-    last = now;
-    if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4) { e.preventDefault(); onScan(code); } return; }
-    if (e.key.length === 1) buf += e.key;
+  if (App._scan[key]) document.removeEventListener('keydown', App._scan[key], true);
+  const KHUSUS = ['k-q', 'iq'];
+  let buf = '', last = 0, cepat = true, tgt = null, tm = 0;
+  const isian = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  const buang = (t, code) => { /* hapus teks scan yang sempat masuk ke kolom isian */
+    if (!t || !('value' in t) || !t.isConnected) return;
+    const v = String(t.value || ''), i = v.lastIndexOf(code);
+    if (i < 0) return;
+    t.value = v.slice(0, i) + v.slice(i + code.length);
+    t.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  App._scan[key] = h; document.addEventListener('keydown', h);
+  const selesai = (viaEnter, e) => {
+    clearTimeout(tm);
+    const code = buf, t = tgt, semuaCepat = cepat; buf = ''; tgt = null; cepat = true;
+    const diKolom = isian(t), khusus = diKolom && KHUSUS.includes(t.id);
+    if (khusus && viaEnter) return; /* kolom cari menangani Enter sendiri */
+    const sah = viaEnter && !diKolom ? code.length >= 4 : code.length >= 6 && semuaCepat;
+    if (!sah) return;
+    if (viaEnter && e) { e.preventDefault(); e.stopPropagation(); }
+    if (onScan(code) && diKolom) buang(t, code);
+  };
+  const h = (e) => {
+    const t = e.target;
+    if (t && t.tagName === 'SELECT') { buf = ''; return; }
+    if ($('#modal-root .modal-bg') || e.ctrlKey || e.altKey || e.metaKey) { buf = ''; clearTimeout(tm); return; }
+    const now = Date.now(), jeda = now - last;
+    last = now;
+    if (e.key === 'Enter') { if (buf && jeda <= 80) selesai(true, e); else buf = ''; return; }
+    if (e.key.length !== 1) return;
+    if (!buf || jeda > 80 || t !== tgt) { buf = ''; cepat = true; tgt = t; }
+    else if (jeda > 35) cepat = false;
+    buf += e.key;
+    clearTimeout(tm);
+    tm = setTimeout(() => { if (buf && Date.now() - last >= 150) selesai(false); }, 160);
+  };
+  App._scan[key] = h; document.addEventListener('keydown', h, true);
 };
-App.lepasScanner = (key) => { if (App._scan && App._scan[key]) { document.removeEventListener('keydown', App._scan[key]); delete App._scan[key]; } };
+App.lepasScanner = (key) => { if (App._scan && App._scan[key]) { document.removeEventListener('keydown', App._scan[key], true); delete App._scan[key]; } };
 App.masukOutlet = (b, o) => { if (o && o !== 'all' && Array.isArray(b.outlets) && !b.outlets.includes(o)) b.outlets.push(o); };
 /* buka bungkus otomatis bila stok keteng kurang: stok bungkus berkurang, stok batang bertambah */
 App.bukaBungkus = (b, o, butuh, ref) => {

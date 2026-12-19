@@ -362,7 +362,7 @@
         if (kelola) App.pilihBarangBarcode(code, o1, tampil); else toast('Barcode ' + code + ' belum terdaftar', 'bad');
       };
       $('#iq', box).onkeydown = (e) => { if (e.key !== 'Enter') return; const v = e.target.value.trim(); if (/^\S{4,}$/.test(v) && /\d/.test(v) && !all.some((b) => b.nama.toLowerCase().includes(v.toLowerCase()))) { e.preventDefault(); scanInv(v); } };
-      App.pasangScanner('stok', (code) => { if (location.hash.replace('#', '').split('?')[0] === 'stok' && invTab === 'barang' && $('#iq')) scanInv(code); });
+      App.pasangScanner('stok', (code) => { if (location.hash.replace('#', '').split('?')[0] !== 'stok' || invTab !== 'barang' || !$('#iq')) return false; scanInv(code); return true; });
       $('#b-pdf', box).onclick = () => App.cetakStok({ kat: invKat, status: invSt });
       $('#b-laris', box).onclick = () => bukaLaris(all, outs, outlet);
       if ($('#b-sama', box)) $('#b-sama', box).onclick = () => samakanStok(outlet, el);

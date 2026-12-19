@@ -148,7 +148,7 @@
     };
     $('#k-scan', el).onclick = () => { const i = $('#k-q', el); i.focus(); i.select(); toast('Silakan scan barcode barang'); };
     /* mesin scan: barang langsung masuk keranjang walau kursor tidak di kolom cari */
-    App.pasangScanner('pos', (code) => { if (location.hash.replace('#', '').split('?')[0] === 'pos' && $('#k-list') && !blocked(App.outletId())) scanPos(code, App.outletId(), $('#view')); });
+    App.pasangScanner('pos', (code) => { if (location.hash.replace('#', '').split('?')[0] !== 'pos' || !$('#k-list') || blocked(App.outletId())) return false; scanPos(code, App.outletId(), $('#view')); return true; });
     $$('[data-tab]', el).forEach((b) => (b.onclick = () => { K.tab = b.dataset.tab; $$('[data-tab]', el).forEach((x) => x.classList.toggle('on', x === b)); drawList(el, outlet); }));
     drawList(el, outlet);
     drawCart(el, outlet);
