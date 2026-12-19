@@ -1104,3 +1104,54 @@ table.t tfoot td { background: var(--surface2); }
 .lr-no { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--surface2); }
 .lr-no.p1 { background: #FDE68A; color: #92400E; } .lr-no.p2 { background: #E5E7EB; color: #374151; } .lr-no.p3 { background: #FED7AA; color: #9A3412; }
 @media (max-width: 720px) { .lr-tgl { width: 100%; } .lr-tgl input { flex: 1; width: auto; min-width: 0; } }
+
+/* ---------- Kantor 3D (peta outlet) ---------- */
+.k3-wrap { padding: 0; overflow: hidden; }
+.k3-stage { position: relative; height: 480px; perspective: 1500px; perspective-origin: 50% 30%; overflow: hidden; cursor: grab; touch-action: none; user-select: none;
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--primary) 14%, #fff) 0%, color-mix(in srgb, var(--surface2) 80%, #fff) 55%, var(--surface2) 100%); }
+.k3-stage:active { cursor: grabbing; }
+.k3-world { position: absolute; left: 50%; top: 60%; transform-style: preserve-3d; transform: translate(-50%, -50%) scale(var(--zoom, .78)) rotateX(var(--tilt)) rotateZ(var(--rz)); transition: transform .25s ease-out; }
+.k3-ground { position: absolute; inset: 0; border-radius: 22px; transform: translateZ(-1px);
+  background: linear-gradient(0deg, rgba(255,255,255,.0), rgba(255,255,255,.0)), repeating-linear-gradient(0deg, rgba(0,0,0,.04) 0 1px, transparent 1px 30px), repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 1px, transparent 1px 30px), #cfe3c6;
+  box-shadow: 0 0 0 10px #b9d3ae, 0 30px 60px rgba(0,0,0,.18); }
+.k3-bld { position: absolute; transform-style: preserve-3d; cursor: pointer; }
+.k3-bld::before { content: ''; position: absolute; inset: -14px; border-radius: 10px; background: rgba(120,120,120,.35); transform: translateZ(0); }
+.k3-f { position: absolute; backface-visibility: visible; }
+.k3-roof { inset: 0; transform: translateZ(var(--h)); background: linear-gradient(135deg, var(--c2), var(--c1)); display: grid; place-items: center; box-shadow: inset 0 0 0 4px rgba(255,255,255,.18); }
+.k3-roof img { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.k3-front, .k3-back { left: 0; width: 100%; height: var(--h); }
+.k3-left, .k3-right { top: 0; height: 100%; width: var(--h); }
+.k3-front { top: 100%; transform-origin: top; transform: rotateX(90deg); }
+.k3-back { bottom: 100%; transform-origin: bottom; transform: rotateX(-90deg); }
+.k3-left { right: 100%; transform-origin: right; transform: rotateY(90deg); }
+.k3-right { left: 100%; transform-origin: left; transform: rotateY(-90deg); }
+.k3-front, .k3-back { background: linear-gradient(180deg, transparent 0 10px, transparent 10px), repeating-linear-gradient(180deg, transparent 0 10px, rgba(0,0,0,0) 10px 26px), repeating-linear-gradient(90deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 26px, transparent 26px 34px) 0 14px / 100% 16px repeat-x, repeating-linear-gradient(90deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 26px, transparent 26px 34px) 0 44px / 100% 16px repeat-x, repeating-linear-gradient(90deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 26px, transparent 26px 34px) 0 74px / 100% 16px repeat-x, repeating-linear-gradient(90deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 26px, transparent 26px 34px) 0 104px / 100% 16px repeat-x, repeating-linear-gradient(90deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 26px, transparent 26px 34px) 0 134px / 100% 16px repeat-x, repeating-linear-gradient(90deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 26px, transparent 26px 34px) 0 164px / 100% 16px repeat-x, linear-gradient(var(--c2), var(--c1)); }
+.k3-left, .k3-right { background: repeating-linear-gradient(0deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 24px, transparent 24px 32px) 14px 0 / 16px 100% repeat-y, repeating-linear-gradient(0deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 24px, transparent 24px 32px) 44px 0 / 16px 100% repeat-y, repeating-linear-gradient(0deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 24px, transparent 24px 32px) 74px 0 / 16px 100% repeat-y, repeating-linear-gradient(0deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 24px, transparent 24px 32px) 104px 0 / 16px 100% repeat-y, repeating-linear-gradient(0deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 24px, transparent 24px 32px) 134px 0 / 16px 100% repeat-y, repeating-linear-gradient(0deg, transparent 0 12px, var(--win, rgba(20,30,40,.45)) 12px 24px, transparent 24px 32px) 164px 0 / 16px 100% repeat-y,  linear-gradient(90deg, color-mix(in srgb, var(--c1) 80%, #000), var(--c1)); }
+.k3-bld.nyala { --win: rgba(255, 221, 120, .9); }
+.k3-door { position: absolute; left: 50%; top: 100%; width: 26px; height: 34px; margin-left: -13px; background: #2b2b2b; border-radius: 4px 4px 0 0; transform-origin: top; transform: translateY(0.5px) rotateX(90deg); }
+.k3-sign { position: absolute; left: 50%; top: 50%; width: 150px; margin-left: -75px; margin-top: -30px; text-align: center; padding: 6px 8px; border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.18); border: 1px solid var(--border);
+  transform: translateZ(calc(var(--h) + 70px)) rotateZ(calc(-1 * var(--rz))) rotateX(calc(-1 * var(--tilt))); transition: transform .25s ease-out; pointer-events: none; animation: k3-float 3.2s ease-in-out infinite; }
+.k3-sign b { display: block; font-size: 13px; }
+.k3-sign span { display: block; font-weight: 800; color: var(--primary); font-size: 14px; }
+.k3-sign i { display: block; font-style: normal; font-size: 11px; color: var(--muted); }
+.k3-sign em { font-style: normal; color: #c0392b; font-weight: 700; }
+.k3-bld.on .k3-sign, .k3-bld.hl .k3-sign { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.k3-bld.on .k3-sign span, .k3-bld.on .k3-sign i, .k3-bld.hl .k3-sign span, .k3-bld.hl .k3-sign i { color: var(--on-primary); }
+.k3-bld.on::before, .k3-bld.hl::before { background: color-mix(in srgb, var(--primary) 55%, transparent); }
+.k3-tree { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.k3-tree span { position: absolute; left: -14px; top: -14px; width: 28px; height: 50px; transform-origin: 50% 100%; transform: translateZ(0) rotateZ(calc(-1 * var(--rz))) rotateX(calc(-1 * var(--tilt))) scale(var(--s)); transition: transform .25s ease-out;
+  background: radial-gradient(circle at 50% 35%, #5fa35a 0 13px, transparent 14px), linear-gradient(90deg, transparent 12px, #7a5232 12px 16px, transparent 16px) 0 26px / 100% 24px no-repeat; }
+@keyframes k3-float { 50% { margin-top: -36px; } }
+@media (prefers-reduced-motion: reduce) { .k3-sign { animation: none; } .k3-world, .k3-sign, .k3-tree span { transition: none; } }
+.k3-ctl { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; }
+.k3-hint { position: absolute; left: 12px; bottom: 10px; right: 12px; color: var(--muted); pointer-events: none; }
+.k3-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 14px; }
+.k3-card.on { outline: 2px solid var(--primary); }
+.k3-ch { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.k3-ch > div { flex: 1; min-width: 0; }
+.k3-ch img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
+.k3-stat { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.k3-stat > div { background: var(--surface2); border-radius: 10px; padding: 8px 10px; }
+.k3-stat span { display: block; font-size: 11.5px; color: var(--muted); }
+.k3-stat b { font-size: 15px; }
+@media (max-width: 640px) { .k3-stage { height: 380px; } .k3-world { zoom: .72; } .k3-hint { display: none; } }

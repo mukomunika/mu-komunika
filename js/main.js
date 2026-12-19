@@ -15,6 +15,7 @@
       ['pembelian', 'boxplus', 'Pembelian (Stok)', () => App.can('stok.kelola')],
       ['pelanggan', 'users', 'Pelanggan', () => App.can('pelanggan')],
       ['simulasi', 'calc', 'Simulasi Belanja', () => App.can('stok')],
+      ['kantor3d', 'building', 'Kantor 3D', () => App.can('dashboard')],
     ]],
     ['Keuangan', [
       ['kas', 'book', 'Buku Kas (Laci)', () => App.can('kas')],
