@@ -1154,4 +1154,51 @@ table.t tfoot td { background: var(--surface2); }
 .k3-stat > div { background: var(--surface2); border-radius: 10px; padding: 8px 10px; }
 .k3-stat span { display: block; font-size: 11.5px; color: var(--muted); }
 .k3-stat b { font-size: 15px; }
-@media (max-width: 640px) { .k3-stage { height: 380px; } .k3-world { zoom: .72; } .k3-hint { display: none; } }
+@media (max-width: 640px) { .k3-stage { height: 380px; } .k3-hint { display: none; } }
+/* miniatur karyawan */
+.k3-org { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.k3-org-b { position: absolute; left: -26px; top: -64px; width: 52px; height: 64px; text-align: center; transform-origin: 50% 100%; transform: rotateZ(calc(-1 * var(--rz))) rotateX(calc(-1 * var(--tilt))); transition: transform .25s ease-out; opacity: .5; filter: grayscale(.8); }
+.k3-org.tugas .k3-org-b { opacity: 1; filter: none; }
+.k3-org svg { display: block; margin: 0 auto; }
+.k3-org.tugas svg { animation: k3-gerak 1.8s ease-in-out infinite; animation-delay: var(--dl); }
+.k3-org span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.3; font-weight: 700; padding: 0 4px; border-radius: 5px; background: var(--surface); color: var(--text); }
+@keyframes k3-gerak { 0%, 100% { transform: translateX(-2px) rotate(-2deg); } 50% { transform: translate(2px, -2px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .k3-org.tugas svg { animation: none; } .k3-org-b { transition: none; } }
+
+/* ---------- Simulasi Belanja: nota di samping ---------- */
+.sim-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 14px; align-items: start; }
+.sim-nota { position: sticky; top: 14px; margin: 0; padding: 0; overflow: hidden; }
+.sn-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 14px 16px; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: default; pointer-events: none; }
+.sn-head span { flex: 1; min-width: 0; }
+.sn-head small { display: block; color: var(--muted); }
+.sn-htot, .sn-arr { display: none; }
+.sn-body { border-top: 2px dashed var(--border); }
+.sn-list { max-height: calc(100vh - 260px); min-height: 90px; overflow-y: auto; padding: 0 16px; }
+.sn-it { padding: 10px 0; border-bottom: 1px dashed var(--border); }
+.sn-it:last-child { border-bottom: 0; }
+.sn-it.baru { animation: sn-baru .7s ease-out; }
+@keyframes sn-baru { from { background: color-mix(in srgb, var(--primary) 22%, transparent); } }
+.sn-nm { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; font-size: 13.5px; }
+.sn-nm button { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.sn-nm button:hover { color: var(--bad); }
+.sn-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.sn-row small { flex: 1; color: var(--muted); }
+.sn-qty { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 9px; }
+.sn-qty button { width: 28px; height: 28px; border: 0; background: none; color: var(--text); font-size: 16px; cursor: pointer; }
+.sn-qty b { min-width: 24px; text-align: center; font-size: 13px; }
+.sn-sub { font-size: 13.5px; white-space: nowrap; }
+.sn-kosong { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0; margin: 0; }
+.sn-tot { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-top: 2px dashed var(--border); }
+.sn-tot b { font-size: 18px; }
+/* layar sempit: nota menempel di bawah layar, ketuk untuk membuka daftarnya */
+@media (max-width: 1100px) {
+  .sim-wrap { grid-template-columns: minmax(0, 1fr); }
+  .sim-nota { top: auto; bottom: 8px; z-index: 5; box-shadow: 0 -4px 22px rgba(0,0,0,.18); }
+  .sn-head { cursor: pointer; pointer-events: auto; }
+  .sn-htot { display: block; white-space: nowrap; }
+  .sn-arr { display: block; transform: rotate(180deg); }
+  .sim-nota.buka .sn-arr { transform: none; }
+  .sim-nota:not(.buka) .sn-body { display: none; }
+  .sn-list { max-height: 45vh; }
+}
+@media (prefers-reduced-motion: reduce) { .sn-it.baru { animation: none; } }
