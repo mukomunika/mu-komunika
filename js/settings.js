@@ -87,7 +87,7 @@
 
   function karyawan(box, u, rerender) {
     box.innerHTML = `<div class="card"><div class="card-head"><h3>Karyawan & akun</h3><button class="btn primary" id="k-add">+ Karyawan</button></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Nama</th><th>Peran</th><th>Jabatan</th><th>Outlet</th><th class="num">Gaji/hari</th><th class="num">Makan/hari</th><th>Status</th><th></th></tr></thead><tbody>
-      ${App.usersTerlihat().map((x) => `<tr><td>${esc(x.nama)}${x.username ? `<div class="small muted">@${esc(x.username)}</div>` : ''}</td><td>${ROLE_NAMA[x.role]}</td><td>${esc(x.jabatan)}</td><td>${esc(App.outletName(x.outletId))}</td><td class="num">${fmtNum(x.gajiHarian)}</td><td class="num">${fmtNum(x.makanHarian)}</td><td>${x.aktif ? '<span class="badge good">Aktif</span>' : '<span class="badge">Nonaktif</span>'}${!cloudOn() && !App.hasPin(x) ? ' <span class="badge warn">PIN belum dibuat</span>' : ''}</td><td><button class="btn sm" data-e="${x.id}">Edit</button></td></tr>`).join('')}
+      ${App.usersTerlihat().map((x) => `<tr><td>${esc(x.nama)}${x.username ? `<div class="small muted">@${esc(x.username)}</div>` : ''}</td><td>${ROLE_NAMA[x.role]}${x.role === 'kasir' && x.aksesStok ? ' <span class="badge good">+ Stok</span>' : ''}</td><td>${esc(x.jabatan)}</td><td>${esc(App.outletName(x.outletId))}</td><td class="num">${fmtNum(x.gajiHarian)}</td><td class="num">${fmtNum(x.makanHarian)}</td><td>${x.aktif ? '<span class="badge good">Aktif</span>' : '<span class="badge">Nonaktif</span>'}${!cloudOn() && !App.hasPin(x) ? ' <span class="badge warn">PIN belum dibuat</span>' : ''}</td><td><button class="btn sm" data-e="${x.id}">Edit</button></td></tr>`).join('')}
       </tbody></table></div></div>`;
     const form = (x) => {
       const isNew = !x;
@@ -101,7 +101,8 @@
         ${cloudOn() && !u.usahaAkses ? `<label class="f">Akses pembukuan (owner / admin)<select id="e-ua"><option value="">Semua pembukuan</option>${Object.entries(App.USAHA).map(([z, U]) => `<option value="${z}" ${x.usahaAkses === z ? 'selected' : ''}>Hanya ${esc(U.nama)}</option>`).join('')}</select></label>` : ''}
         <label class="f">PIN login (6 angka)${isNew ? '' : ' — kosongkan jika tidak diganti'}<input id="e-p" inputmode="numeric" maxlength="6"></label>
         <label class="f">Gaji harian<input id="e-g" data-money value="${x.gajiHarian}"></label><label class="f">Uang makan harian<input id="e-m" data-money value="${x.makanHarian}"></label>
-        <label class="row small"><input type="checkbox" id="e-a" ${x.aktif ? 'checked' : ''}> Aktif</label></div>`, {
+        <label class="row small"><input type="checkbox" id="e-a" ${x.aktif ? 'checked' : ''}> Aktif</label>
+        <label class="row small" style="grid-column:1/-1"><input type="checkbox" id="e-stok" ${x.aksesStok ? 'checked' : ''}> Boleh tambah &amp; atur stok di outletnya (izin tambahan untuk Kasir)</label></div>`, {
         foot: '<button class="btn primary" id="e-s">Simpan</button>',
         onMount: (m, close) => {
           App.moneyInputs(m);
@@ -110,13 +111,13 @@
             if (isNew && !/^\d{6}$/.test(pin)) return toast('PIN harus 6 angka', 'bad');
             if (pin && !/^\d{6}$/.test(pin)) return toast('PIN harus 6 angka', 'bad');
             if (cloudOn()) {
-              const prof = { id: x.id || undefined, username: $('#e-us', m).value.trim().toLowerCase(), nama: $('#e-n', m).value.trim(), hp: $('#e-h', m).value.trim(), role: $('#e-r', m).value, jabatan: $('#e-j', m).value, outletId: $('#e-o', m).value, gajiHarian: num($('#e-g', m).value), makanHarian: num($('#e-m', m).value), aktif: $('#e-a', m).checked, usahaAkses: u.usahaAkses || ($('#e-ua', m) ? $('#e-ua', m).value : x.usahaAkses) || null };
+              const prof = { id: x.id || undefined, username: $('#e-us', m).value.trim().toLowerCase(), nama: $('#e-n', m).value.trim(), hp: $('#e-h', m).value.trim(), role: $('#e-r', m).value, jabatan: $('#e-j', m).value, outletId: $('#e-o', m).value, gajiHarian: num($('#e-g', m).value), makanHarian: num($('#e-m', m).value), aktif: $('#e-a', m).checked, aksesStok: $('#e-stok', m).checked, usahaAkses: u.usahaAkses || ($('#e-ua', m) ? $('#e-ua', m).value : x.usahaAkses) || null };
               if (!prof.nama) return toast('Isi nama', 'bad');
               $('#e-s', m).disabled = true;
               try { await App.cloud.saveUser(prof, pin || undefined); } catch (e) { $('#e-s', m).disabled = false; return toast(e.message, 'bad'); }
               toast(isNew ? `Akun dibuat. Login: ${prof.username} + PIN` : 'Tersimpan', 'good'); close(); rerender(); return;
             }
-            Object.assign(x, { nama: $('#e-n', m).value.trim(), hp: $('#e-h', m).value.trim(), role: $('#e-r', m).value, jabatan: $('#e-j', m).value, outletId: $('#e-o', m).value, gajiHarian: num($('#e-g', m).value), makanHarian: num($('#e-m', m).value), aktif: $('#e-a', m).checked });
+            Object.assign(x, { nama: $('#e-n', m).value.trim(), hp: $('#e-h', m).value.trim(), role: $('#e-r', m).value, jabatan: $('#e-j', m).value, outletId: $('#e-o', m).value, gajiHarian: num($('#e-g', m).value), makanHarian: num($('#e-m', m).value), aktif: $('#e-a', m).checked, aksesStok: $('#e-stok', m).checked });
             if (!x.nama) return toast('Isi nama', 'bad');
             if (pin) await App.setUserPin(x, pin);
             if (x.id === u.id && x.role !== 'owner') return toast('Tidak bisa menurunkan peran akun sendiri', 'bad');

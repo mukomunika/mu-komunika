@@ -202,7 +202,7 @@
   App.views.aset = (el) => {
     const outlet = App.outletId();
     const owner = App.user().role === 'owner';
-    const kelola = App.can('stok.kelola') || owner;
+    const kelola = App.kelolaPenuh() || owner;
     const sal = saldoOf(outlet);
     const per = outlet === 'all' ? App.outletsOf('all').map((o) => [o, App.saldoNow(o.id).saldo]) : [];
     const grup = ['bank', 'ewallet', 'server'];
@@ -307,7 +307,7 @@
   let invTab = 'barang', invKat = '', invQ = '', invSt = '';
   App.views.stok = (el) => {
     const outlet = App.outletId();
-    const kelola = App.can('stok.kelola');
+    const kelola = App.can('stok.kelola'), penuh = App.kelolaPenuh();
     const tabs = [['barang', 'Barang'], ['belanja', 'Daftar Belanja'], ['supplier', 'Supplier'], ['sp', 'Produk SP'], ['mutasi', 'Riwayat Stok']];
     el.innerHTML = `<div class="page-head"><div class="ph-ic">📦</div><div><h1>Inventory</h1><span class="muted">${outlet === 'all' ? 'Stok keseluruhan semua toko' : esc(App.outletName(outlet))}</span></div><span class="grow"></span><div class="chips">${tabs.map(([k, n]) => `<span class="chip ${invTab === k ? 'on' : ''}" data-tab="${k}">${n}</span>`).join('')}</div></div><div id="inv"></div>`;
     $$('[data-tab]', el).forEach((c) => (c.onclick = () => { invTab = c.dataset.tab; App.views.stok(el); }));
@@ -332,7 +332,7 @@
           <select id="is"><option value="">Semua status</option><option value="restock" ${invSt === 'restock' ? 'selected' : ''}>Restock</option><option value="habis" ${invSt === 'habis' ? 'selected' : ''}>Habis</option><option value="aman" ${invSt === 'aman' ? 'selected' : ''}>Aman</option></select>
           <button class="btn" id="b-laris" title="Produk terlaris & tidak laris">📊 Produk laris</button>
           <button class="btn btn-maron" id="b-pdf">🖨️ Cetak PDF stok</button>
-          ${App.user().role === 'owner' ? '<button class="btn" id="b-sama" title="Samakan stok satu toko dengan file stock opname (PDF / CSV)">📥 Samakan stok</button>' : ''}${kelola ? '<button class="btn" id="b-kat">🏷️ Kategori</button><a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
+          ${App.user().role === 'owner' ? '<button class="btn" id="b-sama" title="Samakan stok satu toko dengan file stock opname (PDF / CSV)">📥 Samakan stok</button>' : ''}${penuh ? '<button class="btn" id="b-kat">🏷️ Kategori</button>' : ''}${kelola ? '<a class="btn" href="#pembelian">🛍️ Pembelian stok</a><button class="btn primary" id="b-add">＋ Produk baru</button>' : ''}</div>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Nama produk</th><th>Kategori</th><th class="num">Modal</th><th class="num">Jual</th>${outs.map((o) => `<th class="num">Stok ${esc(shortOutlet(o))}</th>`).join('')}${outs.length > 1 ? '<th class="num">Total</th>' : ''}<th class="num">Min</th><th>Status</th>${kelola ? '<th></th>' : ''}</tr></thead><tbody>
         ${list.map((b) => {
           const o1 = outs.length === 1 ? outs[0].id : null;
@@ -371,7 +371,7 @@
       if (kelola) {
         $('#b-add', box).onclick = () => formBarang(null, el);
         $$('[data-bc]', box).forEach((x) => (x.onclick = () => App.formBarcode(DB.barang.find((y) => y.id === x.dataset.bc), () => App.views.stok(el))));
-        $('#b-kat', box).onclick = () => formKategori(el);
+        if (penuh) $('#b-kat', box).onclick = () => formKategori(el);
         $$('[data-ed]', box).forEach((b) => (b.onclick = () => formBarang(DB.barang.find((x) => x.id === b.dataset.ed), el)));
         $$('[data-rs]', box).forEach((b) => (b.onclick = () => formStok(DB.barang.find((x) => x.id === b.dataset.rs), 'restock', el)));
         $$('[data-op]', box).forEach((b) => (b.onclick = () => formStok(DB.barang.find((x) => x.id === b.dataset.op), 'opname', el)));
@@ -391,11 +391,11 @@
     if (invTab === 'supplier') renderSupplier(box, kelola, () => App.views.stok(el));
 
     if (invTab === 'sp') {
-      box.innerHTML = `<div class="card"><div class="card-head"><h3>Produk SP (pulsa, paket, token, tagihan, voucher game)</h3>${kelola ? '<button class="btn primary" id="sp-add">+ Produk</button>' : ''}</div>
-        <div class="tbl-wrap"><table class="t"><thead><tr><th>Jenis</th><th>Produk</th><th>Kode</th><th>Server</th><th class="num">Modal</th><th class="num">Jual / Admin</th><th class="num">Laba</th><th>Aktif</th>${kelola ? '<th></th>' : ''}</tr></thead><tbody>
-        ${DB.produkSP.map((p) => `<tr><td>${esc(p.jenis)}</td><td>${esc(p.nama)}</td><td class="small">${esc(p.kode)}</td><td>${esc(App.kanalNama(p.serverId))}</td><td class="num">${fmtNum(p.modal)}</td><td class="num">${fmtNum(p.jual)}</td><td class="num">${fmtNum(p.jual - p.modal)}</td><td>${p.aktif !== false ? '✓' : '—'}</td>${kelola ? `<td><button class="btn sm" data-e="${p.id}">Edit</button></td>` : ''}</tr>`).join('')}
+      box.innerHTML = `<div class="card"><div class="card-head"><h3>Produk SP (pulsa, paket, token, tagihan, voucher game)</h3>${penuh ? '<button class="btn primary" id="sp-add">+ Produk</button>' : ''}</div>
+        <div class="tbl-wrap"><table class="t"><thead><tr><th>Jenis</th><th>Produk</th><th>Kode</th><th>Server</th><th class="num">Modal</th><th class="num">Jual / Admin</th><th class="num">Laba</th><th>Aktif</th>${penuh ? '<th></th>' : ''}</tr></thead><tbody>
+        ${DB.produkSP.map((p) => `<tr><td>${esc(p.jenis)}</td><td>${esc(p.nama)}</td><td class="small">${esc(p.kode)}</td><td>${esc(App.kanalNama(p.serverId))}</td><td class="num">${fmtNum(p.modal)}</td><td class="num">${fmtNum(p.jual)}</td><td class="num">${fmtNum(p.jual - p.modal)}</td><td>${p.aktif !== false ? '✓' : '—'}</td>${penuh ? `<td><button class="btn sm" data-e="${p.id}">Edit</button></td>` : ''}</tr>`).join('')}
         </tbody></table></div></div>`;
-      if (kelola) { $('#sp-add', box).onclick = () => formSP(null, el); $$('[data-e]', box).forEach((b) => (b.onclick = () => formSP(DB.produkSP.find((x) => x.id === b.dataset.e), el))); }
+      if (penuh) { $('#sp-add', box).onclick = () => formSP(null, el); $$('[data-e]', box).forEach((b) => (b.onclick = () => formSP(DB.produkSP.find((x) => x.id === b.dataset.e), el))); }
     }
 
     if (invTab === 'mutasi') {
@@ -558,7 +558,7 @@
       ${isNew ? App.outletsOf(curO).map((o) => `<label class="f">Stok awal ${esc(o.nama)}<input type="number" data-o="${o.id}" value="0"></label>`).join('') : ''}
       <div id="x-rokok" style="grid-column:1/-1"></div></div>
       ${!isNew ? '<p class="small muted">Harga jual langsung berlaku di Kasir dan tetap sampai diubah lagi. Modal stok masuk berikutnya lewat Pembelian dihitung sendiri (FIFO).</p>' : ''}`, {
-      foot: `${!isNew ? '<button class="btn danger" id="b-del">Hapus</button>' : ''}<button class="btn primary" id="b-save">Simpan</button>`,
+      foot: `${!isNew && App.kelolaPenuh() ? '<button class="btn danger" id="b-del">Hapus</button>' : ''}<button class="btn primary" id="b-save">Simpan</button>`,
       onMount: (m, close) => {
         App.moneyInputs(m);
         const extra = () => {

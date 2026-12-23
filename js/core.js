@@ -187,7 +187,10 @@ const PERMS = {
   admin: ['dashboard', 'pos', 'kas', 'kas.approve', 'absensi', 'absensi.kelola', 'gaji.lihat', 'stok', 'stok.kelola', 'pelanggan', 'pelanggan.full', 'laporan', 'ai', 'trx.edit', 'pengaturan.tema'],
   kasir: ['dashboard.kasir', 'pos', 'kas', 'absensi', 'gaji.sendiri', 'stok', 'pelanggan', 'ai', 'pengaturan.tema'],
 };
-App.can = (p) => { const u = App.user(); if (!u) return false; const ps = PERMS[u.role] || []; return ps.includes('*') || ps.includes(p); };
+App.can = (p) => { const u = App.user(); if (!u) return false; const ps = PERMS[u.role] || []; return ps.includes('*') || ps.includes(p) || (p === 'stok.kelola' && u.aksesStok === true); };
+/* pengelola penuh (owner / admin): data yang dipakai bersama semua toko — kategori, produk SP, akun aset, hapus barang.
+   Kasir dengan izin tambahan aksesStok hanya mengelola stok barang di outletnya. */
+App.kelolaPenuh = () => { const u = App.user(); return !!u && (PERMS[u.role] || []).some((x) => x === '*' || x === 'stok.kelola'); };
 /* outlet aktif: owner bisa pilih "all" */
 App.outletId = () => { const u = App.user(); if (!u) return null; if (u.role === 'owner') { const o = App.ss.get('mu_outlet') || 'all'; return u.usahaAkses && o !== 'all' && App.usahaOf(o) !== u.usahaAkses ? 'all' : o; } return u.outletId; };
 /* ===== Usaha / pembukuan terpisah: MU Komunika, Kasyaf Komunika 23 & Athallah Komunika =====
