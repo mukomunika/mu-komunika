@@ -718,6 +718,20 @@ App.printHTML = async (html, paper, filename = 'cetak.html') => {
   const pa = $('#print-area');
   pa.innerHTML = html;
   pa.style.setProperty('--paper', paper || (DB.settings.kertas || '58') + 'mm');
+  /* struk (tanpa ukuran khusus): beri tahu browser ukuran kertas gulungan — lebar 58/80mm, panjang mengikuti isi —
+     supaya tidak perlu memilih "Paper size" di jendela cetak */
+  let st = $('#print-size');
+  if (!st) { st = document.createElement('style'); st.id = 'print-size'; document.head.appendChild(st); }
+  st.textContent = '';
+  if (!paper) {
+    const lebar = String(DB.settings.kertas) === '80' ? 80 : 58;
+    await Promise.all($$('img', pa).map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 1500); }))));
+    pa.classList.add('ukur');
+    const mm = Math.ceil((pa.getBoundingClientRect().height * 25.4) / 96) + 6;
+    pa.classList.remove('ukur');
+    /* panjang minimal sedikit di atas lebar, agar browser tidak memutar kertas jadi landscape */
+    st.textContent = `@media print { @page { size: ${lebar}mm ${Math.max(mm, lebar + 2)}mm; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; width: ${lebar}mm; min-height: 0 !important; height: auto !important; } }`;
+  }
   setTimeout(() => window.print(), 150);
 };
 App.setTheme = (t) => { document.documentElement.setAttribute('data-theme', t === 'maroon' ? 'mu' : t === 'pink' ? 'orange' : t || 'sage'); };

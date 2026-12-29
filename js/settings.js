@@ -190,9 +190,10 @@
       <label class="f">Slogan<input id="s-sl" value="${esc(s.slogan)}"></label>
       <label class="f" style="margin-top:8px">Teks penutup struk<input id="s-ft" value="${esc(s.footerStruk)}"></label>
       <label class="f" style="margin-top:8px">Lebar kertas printer USB<select id="s-k"><option value="58" ${s.kertas === '58' ? 'selected' : ''}>58 mm</option><option value="80" ${s.kertas === '80' ? 'selected' : ''}>80 mm</option></select></label>
-      <p class="small muted">Printer thermal USB: pasang driver printer di komputer kasir, lalu pilih printer itu saat jendela cetak muncul (ukuran kertas sesuai, margin "None").</p>
-      <button class="btn primary" id="s-save">Simpan</button></div>
+      <p class="small muted">Printer thermal USB: pasang driver printer di komputer kasir, lalu pilih printer itu saat jendela cetak muncul. Ukuran kertas struk sudah diatur otomatis, panjangnya mengikuti isi. Klik Tes cetak untuk mencoba.</p>
+      <div class="row"><button class="btn primary" id="s-save">Simpan</button><button class="btn" id="s-tes">🖨️ Tes cetak</button></div></div>
       <div class="card"><h3>Pratinjau</h3>${App.receiptHTML(sample)}</div></div>`;
+    $('#s-tes', box).onclick = () => { s.kertas = $('#s-k', box).value; App.tesCetak(); };
     $('#s-save', box).onclick = () => { s.slogan = $('#s-sl', box).value; s.footerStruk = $('#s-ft', box).value; s.kertas = $('#s-k', box).value; App.save(); toast('Tersimpan', 'good'); rerender(); };
   }
 

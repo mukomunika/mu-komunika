@@ -1202,3 +1202,18 @@ table.t tfoot td { background: var(--surface2); }
   .sn-list { max-height: 45vh; }
 }
 @media (prefers-reduced-motion: reduce) { .sn-it.baru { animation: none; } }
+
+/* ---------- struk printer thermal 58 / 80mm ---------- */
+#print-area.ukur { display: block; position: absolute; left: -9999px; top: 0; width: var(--paper, 58mm); }
+.thermal { box-sizing: border-box; width: calc(var(--paper, 58mm) - 10mm); margin: 0 auto; padding: 2mm 0; background: #fff; color: #000; font: 500 11.5px/1.35 Arial, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+.thermal * { color: #000; }
+.thermal hr { border: 0; border-top: 1px dashed #000; margin: 1.6mm 0; }
+.thermal .tc { text-align: center; }
+.thermal .t-toko { font-size: 14px; font-weight: 800; }
+.thermal .tr { display: flex; justify-content: space-between; gap: 2mm; }
+.thermal .tr span:first-child { flex: none; max-width: 55%; }
+.thermal .tr span:last-child { text-align: right; font-weight: 700; min-width: 0; }
+.thermal .tb { font-size: 14px; font-weight: 800; margin: .6mm 0; }
+.thermal .t-it { margin-bottom: 1mm; }
+.thermal .t-token { border: 1.5px solid #000; text-align: center; padding: 1.5mm 1mm; margin-top: 1.5mm; }
+.thermal .t-token b { display: block; font-size: 18px; line-height: 1.3; }

@@ -105,6 +105,27 @@ App.receiptHTML = (t) => {
   </div>`;
 };
 
+/* struk khusus printer thermal: hitam putih, huruf tebal, lebar cetak 48mm (kertas 58) / 70mm (kertas 80) */
+App.strukThermal = (t) => {
+  const R = App.receiptData(t);
+  const br = (k, v, b) => `<div class="tr${b ? ' tb' : ''}"><span>${esc(k)}</span><span>${esc(v)}</span></div>`;
+  return `<div class="thermal">
+    <div class="tc"><div class="t-toko">${esc(R.toko.toUpperCase())}</div>${R.alamat ? `<div>${esc(R.alamat)}</div>` : ''}${R.hp ? `<div>${esc(R.hp)}</div>` : ''}</div><hr>
+    <div class="tc"><b>${esc(R.judul)}</b>${R.jenis && !R.items ? `<div>${esc(R.jenis)}</div>` : ''}</div>
+    ${R.token ? `<div class="t-token"><div>TOKEN / STROOM</div><b>${esc(fmtToken(R.token)).replace(/^((?:[^-]+-){2}[^-]+)-/, "$1<br>")}</b></div>` : ""}<hr>
+    ${R.rows.map(([k, v]) => br(k, v)).join('')}
+    ${R.items && R.items.length ? '<hr>' + R.items.map((i) => `<div class="t-it"><div>${esc(i.nama)}</div>${i.harga !== null ? br(`${i.qty} x ${fmtNum(i.harga)}`, fmtNum(i.qty * i.harga)) : `<div>${i.qty} pcs</div>`}</div>`).join('') : ''}<hr>
+    ${R.tot.map(([k, v, b]) => br(k, v, b)).join('')}
+    ${R.ket ? `<div>Catatan: ${esc(R.ket)}</div>` : ''}<hr>
+    <div class="tc">${esc(App.footerStruk(t))}<br><b>${esc(DB.settings.slogan)}</b></div>
+  </div>`;
+};
+/* contoh struk untuk mencoba printer dari Pengaturan → Struk */
+App.tesCetak = () => {
+  const l = String(DB.settings.kertas) === '80' ? 80 : 58;
+  App.printHTML(`<div class="thermal"><div class="tc"><div class="t-toko">TES PRINTER</div><div>Kertas ${l}mm</div></div><hr><div class="tr"><span>Rata kiri</span><span>Rata kanan</span></div><div class="t-it"><div>Contoh nama barang yang cukup panjang</div><div class="tr"><span>2 x 15.000</span><span>30.000</span></div></div><hr><div class="tr tb"><span>Total</span><span>Rp30.000</span></div><hr><div class="tc">Tulisan kiri dan kanan harus utuh.<br>${esc(fmtTglJam(new Date().toISOString()))}</div></div>`, null, 'tes-cetak.html');
+};
+
 App.receiptText = (t) => {
   const R = App.receiptData(t);
   const line = '━━━━━━━━━━━━━━━━━━';
@@ -188,7 +209,7 @@ App.showReceipt = (t) => {
     foot: `${App.tokenItem && App.tokenItem(t) && t.status !== 'batal' ? `<button class="btn c-amber" id="r-tok">⚡ ${(App.tokenItem(t).token || {}).sn ? 'Ubah' : 'Isi'} SN token</button>` : ''}<button class="btn" id="r-print">🖨️ ${App.ARTIFACT ? 'Unduh untuk cetak' : 'Cetak (USB)'}</button><button class="btn" id="r-png">⬇️ Unduh gambar</button><button class="btn" id="r-copy">📋 Salin teks</button>${App.ARTIFACT ? '' : '<button class="btn" id="r-share">📤 Bagikan gambar</button>'}<a class="btn wa" id="r-wa" target="_blank" rel="noopener" href="#">WhatsApp</a>`,
     onMount: (m, close) => {
       if ($('#r-tok', m)) $('#r-tok', m).onclick = () => { close(); App.isiTokenTrx(t); };
-      $('#r-print', m).onclick = () => App.printHTML(App.receiptHTML(t), null, `struk-${t.no}.html`);
+      $('#r-print', m).onclick = () => App.printHTML(App.strukThermal(t), null,`struk-${t.no}.html`);
       const wa = $('#r-wa', m), noIn = $('#wa-no', m);
       const updWa = () => { const no = waNo(noIn.value); wa.href = no ? `https://wa.me/${no}?text=${encodeURIComponent(App.receiptText(t))}` : '#'; wa.style.opacity = no ? 1 : 0.5; };
       noIn.addEventListener('input', updWa); updWa();
