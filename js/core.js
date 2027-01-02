@@ -551,8 +551,14 @@ App.bukaBungkus = (b, o, butuh, ref) => {
   const ind = App.indukKeteng(b);
   const st = (b.stok || {})[o] || 0;
   if (!ind || st >= butuh) return 0;
+  return App.ambilBungkus(b, o, Math.ceil((butuh - Math.max(0, st)) / (b.isi || 20)), ref);
+};
+/* pindahkan n bungkus dari stok rokok induk menjadi batang keteng (dipakai kasir & tombol + Stok) */
+App.ambilBungkus = (b, o, n, ref) => {
+  const ind = App.indukKeteng(b);
+  if (!ind || !(n > 0)) return 0;
+  const st = (b.stok || {})[o] || 0;
   const isi = b.isi || 20;
-  const n = Math.ceil((butuh - Math.max(0, st)) / isi);
   const w = new Date(Date.now() - 1000).toISOString();
   const modalBtg = Math.round(App.fifoModal(ind, o, n) / (n * isi));
   const jualBtg = App.hargaAktif(b, o).jual;

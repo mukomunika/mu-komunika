@@ -632,16 +632,41 @@
     const outlet = App.outletId();
     const outs = App.outletsOf(outlet);
     const ha = App.hargaAktif(b, outs[0].id);
+    const ind = mode === 'restock' ? App.indukKeteng(b) : null, isi = b.isi || 20; /* keteng: bisa diambil dari rokok bungkusnya */
     App.modal((mode === 'restock' ? 'Tambah stok: ' : 'Stok opname: ') + b.nama, `<div class="grid g2">
       <label class="f">Outlet<select id="s-o">${outs.map((o) => `<option value="${o.id}">${esc(o.nama)} (stok ${b.stok[o.id] || 0})</option>`).join('')}</select></label>
-      <label class="f">${mode === 'restock' ? 'Jumlah masuk' : 'Jumlah fisik sebenarnya'}<input id="s-q" type="number" min="0"></label>
-      ${mode === 'restock' ? `<label class="f">Harga modal barang masuk<input id="s-h" data-money value="${ha.modal}"></label><label class="f">Harga jual (langsung berlaku di toko ini)<input id="s-j" data-money value="${ha.jual}"></label>
-        <label class="f" style="grid-column:1/-1">Supplier<select id="s-sup"><option value="">— tanpa supplier —</option>${DB.supplier.map((s) => `<option value="${s.id}">${esc(s.nama)}</option>`).join('')}</select></label>
-        <p class="small muted" style="grid-column:1/-1;margin:0">Modal barang masuk dihitung terpisah dari stok lama (FIFO). Untuk nota lengkap gunakan menu Pembelian (Stok).</p>` : '<label class="f" style="grid-column:1/-1">Keterangan<input id="s-ket"></label>'}</div>`, {
+      ${ind ? `<label class="f">Asal stok<select id="s-src"><option value="bks">Ambil dari rokok bungkus</option><option value="luar">Barang masuk dari luar (per batang)</option></select></label>
+        <label class="f" data-bks>Jumlah bungkus yang dibuka<input id="s-n" type="number" min="1" step="1" inputmode="numeric"></label>
+        <p class="small" data-bks id="s-info" style="grid-column:1/-1;margin:0"></p>` : ''}
+      ${mode === 'restock' && !ind && b.kat === 'keteng' ? '<p class="small muted" style="grid-column:1/-1;margin:0">Keteng ini belum terhubung ke rokok bungkusnya, jadi stok bungkus tidak ikut berkurang. Hubungkan lewat Edit → Rokok bungkus induk.</p>' : ''}
+      <label class="f" data-luar>${mode === 'restock' ? 'Jumlah masuk' : 'Jumlah fisik sebenarnya'}<input id="s-q" type="number" min="0"></label>
+      ${mode === 'restock' ? `<label class="f" data-luar>Harga modal barang masuk<input id="s-h" data-money value="${ha.modal}"></label><label class="f" data-luar>Harga jual (langsung berlaku di toko ini)<input id="s-j" data-money value="${ha.jual}"></label>
+        <label class="f" data-luar style="grid-column:1/-1">Supplier<select id="s-sup"><option value="">— tanpa supplier —</option>${DB.supplier.map((s) => `<option value="${s.id}">${esc(s.nama)}</option>`).join('')}</select></label>
+        <p class="small muted" data-luar style="grid-column:1/-1;margin:0">Modal barang masuk dihitung terpisah dari stok lama (FIFO). Untuk nota lengkap gunakan menu Pembelian (Stok).</p>` : '<label class="f" style="grid-column:1/-1">Keterangan<input id="s-ket"></label>'}</div>`, {
       foot: '<button class="btn primary" id="s-save">Simpan</button>',
       onMount: (m, close) => {
         App.moneyInputs(m);
+        const dariBks = () => !!ind && $('#s-src', m).value === 'bks';
+        if (ind) {
+          const segar = () => {
+            const bks = dariBks(), o = $('#s-o', m).value, n = Math.max(0, Math.floor(+$('#s-n', m).value || 0)), sb = (ind.stok || {})[o] || 0, sk = (b.stok || {})[o] || 0;
+            $$('[data-bks]', m).forEach((x) => (x.style.display = bks ? '' : 'none'));
+            $$('[data-luar]', m).forEach((x) => (x.style.display = bks ? 'none' : ''));
+            $('#s-info', m).innerHTML = `1 bungkus = <b>${isi} batang</b><br>${esc(ind.nama)}: <b>${sb}</b>${n ? ` → <b>${sb - n}</b>` : ''} bungkus<br>${esc(b.nama)}: <b>${sk}</b>${n ? ` → <b>${sk + n * isi}</b>` : ''} batang${n > sb ? '<br><span style="color:var(--bad)">Stok bungkus tidak cukup.</span>' : ''}`;
+          };
+          $('#s-src', m).onchange = $('#s-o', m).onchange = $('#s-n', m).oninput = segar;
+          segar();
+        }
         $('#s-save', m).onclick = () => {
+          if (dariBks()) {
+            const o = $('#s-o', m).value, n = +$('#s-n', m).value, sb = (ind.stok || {})[o] || 0;
+            if (!Number.isInteger(n) || n < 1) return toast('Isi jumlah bungkus yang dibuka', 'bad');
+            if (n > sb) return toast(`Stok ${ind.nama} di toko ini tinggal ${Math.max(0, sb)} bungkus`, 'bad');
+            App.ambilBungkus(b, o, n, 'BUKA-MANUAL'); App.masukOutlet(b, o);
+            App.log('buka bungkus', `${ind.nama} -${n} bungkus → ${b.nama} +${n * isi} batang (${App.outletName(o)})`);
+            App.save(); close(); App.views.stok(el);
+            return toast(`${n} bungkus dibuka jadi ${n * isi} batang`, 'good');
+          }
           const o = $('#s-o', m).value, q = +$('#s-q', m).value;
           if ($('#s-q', m).value === '' || q < 0) return toast('Isi jumlah', 'bad');
           const before = b.stok[o] || 0;
