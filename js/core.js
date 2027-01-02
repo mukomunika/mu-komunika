@@ -444,7 +444,7 @@ App.indukKeteng = (b) => (b && b.induk ? DB.barang.find((x) => x.id === b.induk)
 App.stokJual = (b, o) => {
   const st = (b.stok || {})[o] || 0;
   const ind = App.indukKeteng(b);
-  return ind ? Math.max(0, st) + Math.max(0, (ind.stok || {})[o] || 0) * (b.isi || 20) : st;
+  return ind && b.isi > 0 ? Math.max(0, st) + Math.max(0, (ind.stok || {})[o] || 0) * b.isi : st; /* isi per bungkus belum diisi → hanya stok batang */
 };
 /* katalog per toko: b.outlets = daftar toko yang menjual barang ini (dari data stok masing-masing toko).
    Barang tanpa b.outlets tampil di semua toko. Barang yang masih punya stok di toko itu selalu tampil. */
@@ -550,15 +550,15 @@ App.masukOutlet = (b, o) => { if (o && o !== 'all' && Array.isArray(b.outlets) &
 App.bukaBungkus = (b, o, butuh, ref) => {
   const ind = App.indukKeteng(b);
   const st = (b.stok || {})[o] || 0;
-  if (!ind || st >= butuh) return 0;
-  return App.ambilBungkus(b, o, Math.ceil((butuh - Math.max(0, st)) / (b.isi || 20)), ref);
+  if (!ind || !(b.isi > 0) || st >= butuh) return 0;
+  return App.ambilBungkus(b, o, Math.ceil((butuh - Math.max(0, st)) / b.isi), ref);
 };
 /* pindahkan n bungkus dari stok rokok induk menjadi batang keteng (dipakai kasir & tombol + Stok) */
 App.ambilBungkus = (b, o, n, ref) => {
   const ind = App.indukKeteng(b);
-  if (!ind || !(n > 0)) return 0;
+  if (!ind || !(n > 0) || !(b.isi > 0)) return 0;
   const st = (b.stok || {})[o] || 0;
-  const isi = b.isi || 20;
+  const isi = b.isi;
   const w = new Date(Date.now() - 1000).toISOString();
   const modalBtg = Math.round(App.fifoModal(ind, o, n) / (n * isi));
   const jualBtg = App.hargaAktif(b, o).jual;

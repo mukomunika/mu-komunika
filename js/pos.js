@@ -175,7 +175,7 @@
     const all = listOf(outlet), items = all.slice(0, 250);
     box.innerHTML = items.map((b) => {
       const st = App.stokJual(b, outlet), own = Math.max(0, b.stok[outlet] || 0);
-      const ind = App.indukKeteng(b);
+      const ind = b.isi > 0 ? App.indukKeteng(b) : null;
       const cls = st <= 0 ? 'h' : own <= (b.min || 0) && !ind ? 'r' : '';
       return `<button type="button" class="k-item ${st <= 0 ? 'off' : ''}" data-b="${b.id}"><span class="k-iic">${App.ic(katIc(b.kat), 19)}</span><span><b>${esc(b.nama)}</b><span class="st ${cls}">Stok: ${ind ? `${own} btg + ${Math.max(0, ind.stok[outlet] || 0)} bks` : st}</span></span><span class="k-price">${rp(App.hargaAktif(b, outlet).jual).replace('Rp', 'Rp ')}</span></button>`;
     }).join('') + (all.length > items.length ? `<p class="small muted" style="text-align:center">${all.length - items.length} barang lainnya — ketik nama untuk mencari.</p>` : '') || '<p class="muted" style="text-align:center;padding:30px">Barang tidak ditemukan.</p>';
@@ -674,12 +674,12 @@
     if (!b) return (i.paketModal || 0) * i.qty;
     const idx = S.cart.indexOf(i);
     const before = sum(S.cart.filter((c, k) => c.barangId === i.barangId && k < idx), (c) => c.qty);
-    const ind = App.indukKeteng(b);
+    const ind = b.isi > 0 ? App.indukKeteng(b) : null;
     const st = Math.max(0, b.stok[outlet] || 0);
     let mod;
     if (ind && !i.custom && before + i.qty > st) {
       const dariStok = Math.max(0, Math.min(i.qty, st - before));
-      mod = (dariStok ? App.fifoModal(b, outlet, before + dariStok) - App.fifoModal(b, outlet, before) : 0) + (i.qty - dariStok) * Math.round(App.hargaAktif(ind, outlet).modal / (b.isi || 20));
+      mod = (dariStok ? App.fifoModal(b, outlet, before + dariStok) - App.fifoModal(b, outlet, before) : 0) + (i.qty - dariStok) * Math.round(App.hargaAktif(ind, outlet).modal / b.isi);
     } else mod = App.fifoModal(b, outlet, before + i.qty) - App.fifoModal(b, outlet, before);
     return mod + (i.paketModal || 0) * i.qty;
   }
